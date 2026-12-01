@@ -1,28 +1,148 @@
 To the Microsoft Edge Add-ons Review Team:
 
-Thank you for reviewing the Toffee — AI Context Transfer extension!
+Thank you for reviewing Toffee — AI Context Transfer.
 
-Toffee allows users to seamlessly transfer conversational context between different AI platforms (ChatGPT, Claude, Gemini, Copilot, Grok, and Perplexity) so they never have to re-explain themselves.
+==============================================================
+WHAT TOFFEE DOES
+==============================================================
 
-### How to Test (No Account Required)
-To comply with the requirement that functionality must be testable without mandatory account creation (Policy 1.1.3), we have built a fully offline "Guest Mode" populated with demo data.
+Toffee is a browser extension that captures AI conversation history
+from supported AI platforms, compresses it into a portable ".toffee"
+context bundle, stores it locally in IndexedDB, and allows the user
+to inject that context into a new conversation on any supported AI
+platform — so they never need to repeat themselves when switching
+between ChatGPT, Claude, Gemini, Copilot, Grok, or Perplexity.
 
-Please follow these steps to test the core functionality:
+Core user flow:
+  1. User navigates to a supported AI platform.
+  2. User opens Toffee and clicks "Extract Context".
+  3. Toffee reads the visible DOM conversation, compresses it, and
+     stores it locally (never transmitted without user consent).
+  4. User navigates to a different (or the same) AI platform.
+  5. User opens Toffee and clicks "Inject Context".
+  6. Toffee inserts the compressed context into the chat input area.
 
-1. Click on the Toffee extension icon in your toolbar to open the popup.
-2. At the bottom of the Login screen, click the **"Explore as Guest"** button.
-3. You will immediately enter the main application, bypassing Firebase authentication entirely.
-4. The extension will automatically seed your local database with 3 sample "Memory Crystals" (simulated context bundles) so you have data to interact with.
-5. **Testing Injection:** 
-   - Navigate to any supported AI platform (e.g., https://chatgpt.com or https://claude.ai).
-   - Open the Toffee extension and navigate to the **"Inject"** tab (the lightning bolt icon).
-   - Select one of the sample bundles, adjust the token budget slider if desired, and click **"Inject Context"**.
-   - The extension will automatically insert the context into the AI's chat input area.
-6. **Testing Extraction:**
-   - While on a supported AI platform (e.g., https://chatgpt.com), click the **"Capture"** tab in the extension.
-   - Click **"Extract Context"**. The extension will parse the DOM and save the conversation offline as a new memory crystal.
+==============================================================
+HOW TO TEST (NO ACCOUNT REQUIRED — Policy 1.1.3 compliant)
+==============================================================
 
-If you have any questions or experience any issues during testing, please reach out to us. 
+Step 1. Click the Toffee icon in the browser toolbar.
+Step 2. On the login screen, click "Explore as Guest" at the bottom.
+Step 3. The extension enters Guest Mode, seeding 3 sample bundles.
+Step 4. Navigate to any supported AI platform (e.g. https://chatgpt.com).
+Step 5. Open the Toffee popup → "Inject" tab → select a sample bundle
+        → choose delivery method → click "Inject Context".
+        The context will be inserted into the chat input.
+Step 6. Open the Toffee popup → "Capture" tab → click "Extract Context".
+        Toffee will parse the DOM and save it as a new memory bundle.
 
-Thank you!
+==============================================================
+PERMISSION JUSTIFICATIONS
+==============================================================
+
+1. activeTab
+   WHY: Required to query chrome.tabs.query({ active: true, currentWindow: true })
+   to determine which AI platform is currently open before sending a
+   CAPTURE_REQUEST or INJECT_REQUEST message to the content script.
+   WHERE: packages/extension/src/background/index.ts (handleCaptureRequest,
+   handleInjectRequest functions).
+
+2. storage
+   WHY: Used to persist user settings (cloud sync preference, language, dark
+   mode, install ID, guest mode state) across sessions via
+   chrome.storage.local.get / .set.
+   WHERE: src/background/index.ts (onInstalled handler) and
+   src/popup/stores/settingsStore.ts, guestStore.ts.
+
+3. unlimitedStorage
+   WHY: Toffee stores AI conversation bundles in IndexedDB (via Dexie.js).
+   These bundles can be large (multi-turn conversations with code blocks,
+   long technical discussions). The default browser storage quota (~5 MB)
+   would limit the number of bundles a user can store. unlimitedStorage
+   allows the browser to allocate sufficient IndexedDB space.
+   WHERE: src/db/database.ts (ToffeeDB Dexie schema).
+
+4. alarms
+   WHY: A repeating alarm ("toffee-sync", every 5 minutes) is used to trigger
+   background cloud synchronization of bundles when the user has enabled
+   cloud sync and is authenticated. This is the correct MV3 mechanism for
+   periodic background tasks — chrome.alarms is explicitly recommended over
+   setInterval in MV3 service workers because service workers are not
+   persistent.
+   WHERE: src/background/index.ts (chrome.alarms.create / onAlarm listener).
+
+5. identity
+   WHY: Used exclusively for Google OAuth authentication via
+   chrome.identity.launchWebAuthFlow(). This is the correct, browser-native
+   MV3 OAuth flow for extensions — it does not involve an external login page
+   or iframe. The oauth2 block in the manifest configures the scopes
+   (openid, email, profile) required by Firebase Authentication.
+   WHERE: src/lib/firebase.ts (signInWithGoogle function).
+
+6. scripting
+   WHY: Toffee injects 6 platform adapter content scripts declaratively via
+   the manifest content_scripts array. The scripting permission is ALSO
+   required as a fallback for re-injection after the MV3 service worker
+   is terminated and re-awakens. When the service worker wakes up and
+   receives a CAPTURE_REQUEST or INJECT_REQUEST, it first pings the content
+   script to check if it is alive. If the ping times out, it uses
+   chrome.scripting.executeScript() to re-inject the adapter before
+   forwarding the request. This dual-path approach is required by the MV3
+   service worker lifecycle model.
+   WHERE: src/background/index.ts (ensureContentScript / injectContentScript
+   functions, lines ~173-261).
+
+==============================================================
+HOST PERMISSIONS JUSTIFICATIONS
+==============================================================
+
+Each AI platform URL in host_permissions corresponds directly to a
+supported content script:
+
+  - https://chat.openai.com/*   → ChatGPT (openai.com domain)
+  - https://chatgpt.com/*       → ChatGPT (chatgpt.com domain)
+  - https://claude.ai/*         → Anthropic Claude
+  - https://gemini.google.com/* → Google Gemini
+  - https://copilot.microsoft.com/* → Microsoft Copilot
+  - https://www.bing.com/*      → Bing Chat (content script restricted to /chat*)
+  - https://grok.com/*          → xAI Grok
+  - https://x.com/*             → Grok on X (content script restricted to /i/grok*)
+  - https://www.perplexity.ai/* → Perplexity AI
+
+No wildcard host permissions (e.g. *://*/*) are used.
+No permissions are requested beyond what is needed for the
+platform adapters declared in content_scripts.
+
+==============================================================
+CSP COMPLIANCE
+==============================================================
+
+extension_pages CSP: "script-src 'self'; object-src 'self';"
+  - No 'unsafe-eval', 'unsafe-inline', or remote sources are used.
+  - All JavaScript is compiled and bundled locally by Vite.
+  - Google Fonts CDN has been REMOVED from popup.html. The popup
+    uses a system font stack instead (system-ui, Segoe UI, etc.).
+  - No external stylesheets, scripts, or iframes are loaded.
+
+==============================================================
+DATA PRIVACY
+==============================================================
+
+  - Captured conversations are stored in the user's local IndexedDB.
+  - When the user clicks "Save to Memory" while online, the captured
+    conversation text is sent over HTTPS to the Toffee backend
+    (https://toffee-backend.onrender.com) solely to be compressed into
+    a .toffee bundle. If the backend is unreachable, a minimal bundle is
+    generated fully offline on the device.
+  - Cloud sync (storing bundles on our backend and syncing across devices)
+    is OFF by default and requires explicit opt-in AND authentication.
+  - No conversation data is sold or shared with any other third party.
+  - Firebase Authentication is used only for user identity.
+  - Guest Mode requires no account and uses only local sample data.
+
+
+If you have any questions or encounter any issues during testing,
+please do not hesitate to contact us.
+
+Thank you,
 The Toffee Team

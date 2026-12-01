@@ -49,21 +49,85 @@ export default function Home() {
   const handleImport = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+
+    // Enforce a hard file size limit before reading (5 MB)
+    if (file.size > 5 * 1024 * 1024) {
+      alert('Import failed: File exceeds the 5 MB size limit for .toffee bundles.');
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      return;
+    }
+
     const reader = new FileReader();
     reader.onload = async (event) => {
       try {
         const text = event.target?.result as string;
-        const parsed = JSON.parse(text);
-        if (parsed.id && parsed.bundleData) {
-          // StoredBundle format
-          parsed.id = crypto.randomUUID();
-          await db.bundles.put(parsed);
-          // Refresh bundles
-          const storedBundles = await db.bundles.orderBy('createdAt').reverse().toArray();
-          setBundles(storedBundles as any);
-        } else {
-          alert('Unsupported file format. Please import a .toffee backup.');
+        let parsed: unknown;
+        try {
+          parsed = JSON.parse(text);
+        } catch {
+          alert('Import failed: File is not valid JSON.');
+          return;
         }
+
+        // ── Schema Validation ─────────────────────────────────
+        // Treat every imported .toffee file as UNTRUSTED input.
+        // Validate all fields before touching IndexedDB.
+        if (
+          typeof parsed !== 'object' ||
+          parsed === null ||
+          Array.isArray(parsed)
+        ) {
+          alert('Unsupported file format. Please import a .toffee backup.');
+          return;
+        }
+
+        const obj = parsed as Record<string, unknown>;
+
+        // Required fields and type checks
+        const validationErrors: string[] = [];
+
+        if (typeof obj.bundleData !== 'string') validationErrors.push('bundleData must be a string');
+        if (typeof obj.displayName !== 'string') validationErrors.push('displayName must be a string');
+        if (typeof obj.sourcePlatform !== 'string') validationErrors.push('sourcePlatform must be a string');
+        if (typeof obj.sourceModel !== 'string') validationErrors.push('sourceModel must be a string');
+        if (typeof obj.compressionProfile !== 'string') validationErrors.push('compressionProfile must be a string');
+        if (typeof obj.tokenCountOriginal !== 'number') validationErrors.push('tokenCountOriginal must be a number');
+        if (typeof obj.tokenCountBundle !== 'number') validationErrors.push('tokenCountBundle must be a number');
+        if (!Array.isArray(obj.tags)) validationErrors.push('tags must be an array');
+        if (typeof obj.createdAt !== 'string') validationErrors.push('createdAt must be a string');
+        if (typeof obj.version !== 'number') validationErrors.push('version must be a number');
+
+        // Length limits to prevent oversized data
+        if (typeof obj.displayName === 'string' && obj.displayName.length > 512) {
+          validationErrors.push('displayName exceeds 512 character limit');
+        }
+        if (typeof obj.bundleData === 'string' && obj.bundleData.length > 5_000_000) {
+          validationErrors.push('bundleData exceeds size limit');
+        }
+        if (Array.isArray(obj.tags) && obj.tags.length > 50) {
+          validationErrors.push('tags array exceeds 50 item limit');
+        }
+        if (Array.isArray(obj.tags) && obj.tags.some((t) => typeof t !== 'string' || t.length > 100)) {
+          validationErrors.push('Each tag must be a string under 100 characters');
+        }
+
+        if (validationErrors.length > 0) {
+          alert(`Import failed: Invalid bundle format.\n\n${validationErrors.join('\n')}`);
+          return;
+        }
+
+        // Safe to import — assign a new ID to prevent ID collisions
+        const safeBundle = {
+          ...(obj as any),
+          id: crypto.randomUUID(), // Always generate a new ID for imported bundles
+          hmacSignature: typeof obj.hmacSignature === 'string' ? obj.hmacSignature : '',
+          updatedAt: new Date().toISOString(),
+        };
+        await db.bundles.put(safeBundle);
+
+        // Refresh bundles
+        const storedBundles = await db.bundles.orderBy('createdAt').reverse().toArray();
+        setBundles(storedBundles as any);
       } catch (err) {
         console.error('Import failed', err);
         alert('Failed to import bundle. File is corrupted or invalid.');

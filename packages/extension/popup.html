@@ -4,9 +4,14 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Toffee — AI Context Transfer</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+    <!--
+      IMPORTANT (MV3 / Edge Add-ons compliance):
+      Google Fonts CDN links have been intentionally removed.
+      Loading external stylesheets from fonts.googleapis.com in an extension
+      popup violates MV3 CSP (extension_pages: script-src 'self') and
+      Microsoft Edge Add-ons policy §4.1 (no remotely hosted resources).
+      Fonts are now served via the system font stack declared in globals.css.
+    -->
   </head>
   <body>
     <div id="root"></div>

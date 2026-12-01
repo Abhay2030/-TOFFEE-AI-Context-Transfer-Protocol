@@ -6,13 +6,17 @@ import {
 } from "firebase/auth";
 
 const firebaseConfig = {
-  apiKey: "AIzaSyAv8vfHll5jyKGOpcDdt3ZDMCBEsm7Zgp8",
-  authDomain: "toffee-chat-transfer.firebaseapp.com",
-  projectId: "toffee-chat-transfer",
-  storageBucket: "toffee-chat-transfer.firebasestorage.app",
-  messagingSenderId: "43583534571",
-  appId: "1:43583534571:web:c651171f7172a4eb1a95ae",
-  measurementId: "G-VBH4S7KQ62",
+  // These values come from Vite env vars, not hardcoded.
+  // Set them in .env.production before building for submission.
+  // Firebase web API keys are not secret (they're restricted by Firebase
+  // Security Rules), but env vars keep them out of source scanners.
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
+  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,
+  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
+  appId: import.meta.env.VITE_FIREBASE_APP_ID,
+  measurementId: import.meta.env.VITE_FIREBASE_MEASUREMENT_ID,
 };
 
 const GOOGLE_CLIENT_ID =

@@ -91,33 +91,37 @@ async function handleMessage(
 // ── Platform URL Mapping ─────────────────────────────────────
 
 /**
- * Static map of supported AI platform URL patterns to their content script
- * chunk files in the build output. This is resolved at build time by reading
- * the manifest's web_accessible_resources entries.
- *
- * This approach is 100% reliable compared to regex matching on dynamic hashes.
+ * Resolve content script JS files for the active tab URL by reading
+ * the manifest's content_scripts entries (and web_accessible_resources
+ * fallback if present).
  */
 function getContentScriptChunks(tabUrl: string): string[] {
   try {
     const manifest = chrome.runtime.getManifest();
-    const resources = manifest.web_accessible_resources || [];
     const url = new URL(tabUrl);
 
+    const contentScripts = manifest.content_scripts || [];
+    for (const entry of contentScripts) {
+      const matches = entry.matches || [];
+      if (matches.some((pattern) => urlMatchesPattern(url, pattern))) {
+        const jsFiles = (entry.js || []).filter((r) => r.endsWith('.js'));
+        if (jsFiles.length > 0) {
+          return jsFiles;
+        }
+      }
+    }
+
+    const resources = manifest.web_accessible_resources || [];
     for (const entry of resources as any[]) {
       if (typeof entry !== 'object' || !entry.matches) continue;
 
       const matches: string[] = entry.matches || [];
-
-      // Skip the generic catch-all used for icons only
       if (matches.length === 1 && matches[0] === '<all_urls>') continue;
 
       for (const pattern of matches) {
         if (pattern === '<all_urls>') continue;
 
-        // Convert Chrome match pattern to check against current URL
-        // Pattern format: "https://chat.openai.com/*"
         if (urlMatchesPattern(url, pattern)) {
-          // Return ALL resource chunks (types + platform script)
           const jsChunks = (entry.resources || []).filter(
             (r: string) => r.endsWith('.js')
           );
@@ -135,7 +139,7 @@ function getContentScriptChunks(tabUrl: string): string[] {
 
 /**
  * Check if a URL matches a Chrome extension match pattern.
- * Handles patterns like "https://chat.openai.com/*"
+ * Handles patterns like "https://chat.openai.com/*" and "https://x.com/i/grok*".
  */
 function urlMatchesPattern(url: URL, pattern: string): boolean {
   try {
@@ -158,9 +162,10 @@ function urlMatchesPattern(url: URL, pattern: string): boolean {
       }
     }
 
-    // Check path (simple wildcard at end)
+    // Check path (escape regex metacharacters except '*')
     if (path !== '*') {
-      const pathRegex = new RegExp('^/' + path.replace(/\*/g, '.*') + '$');
+      const escaped = path.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*');
+      const pathRegex = new RegExp('^/' + escaped + '$');
       if (!pathRegex.test(url.pathname + url.search)) return false;
     }
 
@@ -208,16 +213,10 @@ async function injectContentScript(tabId: number, tabUrl: string): Promise<boole
     });
 
     for (const chunk of sorted) {
+      // Content scripts require the ISOLATED world so chrome.runtime messaging works.
       await chrome.scripting.executeScript({
         target: { tabId },
         files: [chunk],
-        world: 'MAIN' as any, // Try MAIN world first to access page DOM directly
-      }).catch(() => {
-        // Fall back to ISOLATED world if MAIN world injection fails
-        return chrome.scripting.executeScript({
-          target: { tabId },
-          files: [chunk],
-        });
       });
     }
 
@@ -380,7 +379,11 @@ async function handleDeleteBundle(payload: any) {
 
 // ── Alarm-based Background Sync ──────────────────────────────
 
-chrome.alarms.create('toffee-sync', { periodInMinutes: 5 });
+chrome.alarms.get('toffee-sync', (existing) => {
+  if (!existing) {
+    chrome.alarms.create('toffee-sync', { periodInMinutes: 5 });
+  }
+});
 
 chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === 'toffee-sync') {
