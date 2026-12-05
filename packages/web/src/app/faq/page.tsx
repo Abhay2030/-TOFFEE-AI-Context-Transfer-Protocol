@@ -26,7 +26,7 @@ const FAQS = [
       },
       {
         q: "Is Toffee a browser extension or an API?",
-        a: "Both. The easiest way to use Toffee is via our browser extension for Chrome, Edge, and Brave. For developers and enterprises, we provide an API to integrate our semantic compression engine directly into your applications."
+        a: "Both. The easiest way to use Toffee is via our browser extension for Microsoft Edge. For developers and enterprises, we provide an API to integrate our semantic compression engine directly into your applications."
       }
     ]
   },

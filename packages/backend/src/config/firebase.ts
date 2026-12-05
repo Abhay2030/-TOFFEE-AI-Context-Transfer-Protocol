@@ -9,9 +9,14 @@ import { env } from './env.js';
 let app: App;
 
 if (getApps().length === 0) {
-  const serviceAccount = env.FIREBASE_SERVICE_ACCOUNT_KEY
-    ? JSON.parse(env.FIREBASE_SERVICE_ACCOUNT_KEY)
-    : undefined;
+  let serviceAccount;
+  if (env.FIREBASE_SERVICE_ACCOUNT_KEY) {
+    try {
+      serviceAccount = JSON.parse(env.FIREBASE_SERVICE_ACCOUNT_KEY);
+    } catch (err) {
+      throw new Error(`Invalid FIREBASE_SERVICE_ACCOUNT_KEY JSON: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
 
   app = initializeApp({
     credential: serviceAccount

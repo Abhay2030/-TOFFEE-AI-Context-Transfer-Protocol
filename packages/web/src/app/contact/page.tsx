@@ -1,7 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 "use client";
 
-import { Metadata } from 'next';
 import { useState } from "react";
 import Link from "next/link";
 import { submitContactForm } from "@/lib/api";

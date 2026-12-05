@@ -145,7 +145,7 @@ export const ToffeeBundleSchema = z.object({
   hmac_sha256: z.string().regex(/^[a-f0-9]{64}$/),
 
   /** Owner user ID (null for anonymous bundles) */
-  user_id: z.string().uuid().optional(),
+  user_id: z.string().min(1).optional(),
 
   /** User-assigned tags for library organization */
   tags: z.array(z.string()).optional(),

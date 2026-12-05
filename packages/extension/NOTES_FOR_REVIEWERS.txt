@@ -72,11 +72,11 @@ PERMISSION JUSTIFICATIONS
    WHERE: src/background/index.ts (chrome.alarms.create / onAlarm listener).
 
 5. identity
-   WHY: Used exclusively for Google OAuth authentication via
-   chrome.identity.launchWebAuthFlow(). This is the correct, browser-native
-   MV3 OAuth flow for extensions — it does not involve an external login page
-   or iframe. The oauth2 block in the manifest configures the scopes
-   (openid, email, profile) required by Firebase Authentication.
+   WHY: Used exclusively for optional Google OAuth sign-in via
+   chrome.identity.launchWebAuthFlow(). This is the Edge-compatible MV3
+   OAuth flow (Edge does not use Chrome-only getAuthToken or a manifest
+   oauth2 block) — it opens the standard provider consent flow in an
+   isolated auth window using chrome.identity.getRedirectURL().
    WHERE: src/lib/firebase.ts (signInWithGoogle function).
 
 6. scripting

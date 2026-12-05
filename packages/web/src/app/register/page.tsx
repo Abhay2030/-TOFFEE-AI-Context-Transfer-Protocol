@@ -10,6 +10,7 @@ import {
   signInWithPopup,
 } from "firebase/auth";
 import { auth, googleProvider, githubProvider } from "@/utils/firebase/firebase";
+import { syncUser } from "@/lib/api";
 
 export default function RegisterPage() {
   const [name, setName] = useState("");
@@ -37,13 +38,18 @@ export default function RegisterPage() {
   };
 
   const handleOAuth = async (provider: 'google' | 'github') => {
+    if (!auth) {
+      setError('Authentication service is not configured.');
+      return;
+    }
     try {
       setLoading(true);
       setError("");
       const authProvider = provider === 'google' ? googleProvider : githubProvider;
-      const result = await signInWithPopup(auth!, authProvider);
+      const result = await signInWithPopup(auth, authProvider);
       const idToken = await result.user.getIdToken();
       localStorage.setItem("toffee_access_token", idToken);
+      await syncUser().catch(() => {});
       window.location.href = "/dashboard";
     } catch (err) {
       setError(getFirebaseErrorMessage(err));
@@ -53,6 +59,10 @@ export default function RegisterPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!auth) {
+      setError('Authentication service is not configured.');
+      return;
+    }
     setLoading(true);
     setError("");
 
@@ -63,7 +73,7 @@ export default function RegisterPage() {
     }
 
     try {
-      const result = await createUserWithEmailAndPassword(auth!, email, password);
+      const result = await createUserWithEmailAndPassword(auth, email, password);
 
       // Set display name on the Firebase user profile
       if (name) {
@@ -72,6 +82,7 @@ export default function RegisterPage() {
 
       const idToken = await result.user.getIdToken();
       localStorage.setItem("toffee_access_token", idToken);
+      await syncUser().catch(() => {});
       window.location.href = "/dashboard";
     } catch (err) {
       setError(getFirebaseErrorMessage(err));

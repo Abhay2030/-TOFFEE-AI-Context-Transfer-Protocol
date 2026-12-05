@@ -1,17 +1,21 @@
 import type { FastifyInstance } from 'fastify';
 import { ContactFormBodySchema } from '../../schemas/validation.js';
+import { firebaseAuth } from '../../config/firebase.js';
 
 export default async function contactModule(fastify: FastifyInstance) {
-  // Try to decode Firebase user if token is present, but don't fail if missing.
-  // This allows us to optionally capture the user_id if they are logged in.
+  // Optionally decode Firebase user if token is present, without failing if missing/invalid.
   fastify.addHook('preHandler', async (request) => {
     try {
       const authHeader = request.headers.authorization;
       if (authHeader && authHeader.startsWith('Bearer ')) {
-        // We leave this hook here to allow the global verifyFirebaseToken hook to be called
-        // or just let it pass through.
+        const decoded = await firebaseAuth.verifyIdToken(authHeader.substring(7));
+        request.firebaseUser = {
+          uid: decoded.uid,
+          email: decoded.email,
+          name: decoded.name,
+        };
       }
-    } catch (e) {
+    } catch {
       // Ignore errors for optional auth
     }
   });
@@ -27,17 +31,7 @@ export default async function contactModule(fastify: FastifyInstance) {
     }
 
     const { name, email, topic, message } = bodyResult.data;
-
-    // Optional user ID if the client sent an Authorization header and we successfully decoded it.
-    let userId = null;
-    if (request.headers.authorization && request.headers.authorization.startsWith('Bearer ')) {
-      // For simplicity, we just extract it if the global hook was somehow run, or we just leave it null.
-      // Fastify doesn't run `verifyFirebaseToken` automatically unless we use it as preHandler.
-      // We will try to get it if the decorator set it.
-      if ((request as any).firebaseUser) {
-        userId = (request as any).firebaseUser.uid;
-      }
-    }
+    const userId = request.firebaseUser?.uid ?? null;
 
     const client = await fastify.pg.connect();
     try {

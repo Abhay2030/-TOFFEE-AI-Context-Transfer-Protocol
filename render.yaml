@@ -15,16 +15,19 @@ services:
         sync: false
       - key: REDIS_URL
         sync: false
-      - key: JWT_SECRET
+      - key: FIREBASE_PROJECT_ID
+        sync: false
+      - key: FIREBASE_SERVICE_ACCOUNT_KEY
+        sync: false
+      - key: HMAC_SECRET
         generateValue: true
       - key: FRONTEND_URL
-        # Replace this with the actual Vercel URL once deployed
-        value: https://toffee-web.vercel.app
+        value: https://toffee-ai-context-transfer-protocol-red.vercel.app
       - key: AWS_REGION
-        value: auto
+        value: us-east-1
       - key: AWS_ACCESS_KEY_ID
         sync: false
       - key: AWS_SECRET_ACCESS_KEY
         sync: false
-      - key: AWS_BUCKET_NAME
+      - key: AWS_S3_BUCKET
         value: toffee-bundles

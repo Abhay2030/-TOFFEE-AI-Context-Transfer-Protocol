@@ -5,6 +5,7 @@
 
 import { db, type StoredBundle, type SyncQueueItem } from '../db/database';
 import { v4 as uuid } from 'uuid';
+import { uint8ArrayToBase64 } from '../core/compression';
 
 const API_URL = import.meta.env.VITE_API_URL || 'https://toffee-backend.onrender.com/v1';
 
@@ -18,6 +19,7 @@ async function isCloudSyncEnabled(): Promise<boolean> {
 async function getFirebaseToken(): Promise<string | null> {
   try {
     const { auth } = await import('../lib/firebase');
+    await auth.authStateReady();
     const user = auth.currentUser;
     if (!user) return null;
     return await user.getIdToken();
@@ -96,9 +98,9 @@ export async function runFullSync(): Promise<{ pushed: number; pulled: number; d
 
     console.log(`[Toffee Sync] Complete — pushed: ${pushed}, pulled: ${pulled}, deleted: ${deleted}, errors: ${errors.length}`);
     return { pushed, pulled, deleted, errors };
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('[Toffee Sync] Fatal error:', err);
-    errors.push(err.message);
+    errors.push(err instanceof Error ? err.message : String(err));
     return { pushed: 0, pulled: 0, deleted: 0, errors };
   } finally {
     _isSyncing = false;
@@ -115,9 +117,11 @@ async function pushLocalBundles(token: string, errors: string[]): Promise<number
     const remoteBundleIds = await fetchRemoteBundleIds(token);
     if (!remoteBundleIds) return 0;
 
-    // Find local bundles not on the server
+    // Find local bundles not on the server (never push demo bundles)
     const localBundles = await db.bundles.toArray();
-    const localOnly = localBundles.filter((b) => !remoteBundleIds.has(b.id));
+    const localOnly = localBundles.filter(
+      (b) => !b.id.startsWith('demo-') && !remoteBundleIds.has(b.id)
+    );
 
     if (localOnly.length === 0) {
       console.log('[Toffee Sync] No local-only bundles to push.');
@@ -131,16 +135,23 @@ async function pushLocalBundles(token: string, errors: string[]): Promise<number
       const chunk = localOnly.slice(i, i + chunkSize);
       const results = await Promise.allSettled(
         chunk.map(async (bundle) => {
+          const safeOriginalTokens = Math.max(1, Math.round(bundle.tokenCountOriginal || 1));
+          const safeBundleTokens = Math.max(1, Math.round(bundle.tokenCountBundle || 1));
+          const safeRatio = Number.isFinite(bundle.compressionRatio)
+            ? Math.min(1, Math.max(0, bundle.compressionRatio))
+            : Math.min(1, safeBundleTokens / safeOriginalTokens);
+
           const res = await apiRequest('/bundles', token, {
             method: 'POST',
             body: JSON.stringify({
+              id: bundle.id,
               display_name: bundle.displayName,
               source_platform: bundle.sourcePlatform,
               source_model: bundle.sourceModel,
               compression_profile: bundle.compressionProfile,
-              token_count_original: bundle.tokenCountOriginal,
-              token_count_bundle: bundle.tokenCountBundle,
-              compression_ratio: bundle.compressionRatio,
+              token_count_original: safeOriginalTokens,
+              token_count_bundle: safeBundleTokens,
+              compression_ratio: safeRatio,
               tags: bundle.tags,
               bundle_data: bundle.bundleData,
             }),
@@ -164,8 +175,8 @@ async function pushLocalBundles(token: string, errors: string[]): Promise<number
         }
       }
     }
-  } catch (err: any) {
-    errors.push(`Push phase: ${err.message}`);
+  } catch (err: unknown) {
+    errors.push(`Push phase: ${err instanceof Error ? err.message : String(err)}`);
   }
 
   return pushed;
@@ -178,7 +189,7 @@ async function pullRemoteBundles(token: string, errors: string[]): Promise<numbe
 
   try {
     // Get all remote bundles (metadata)
-    const remoteBundles: { id: string; [key: string]: unknown }[] = [];
+    const remoteBundles: Array<{ id: string }> = [];
     let page = 1;
     let hasMore = true;
     
@@ -189,7 +200,7 @@ async function pullRemoteBundles(token: string, errors: string[]): Promise<numbe
         return 0;
       }
       const data = await res.json();
-      const bundles = data.bundles || [];
+      const bundles = (data.bundles || []) as Array<{ id: string }>;
       remoteBundles.push(...bundles);
       
       if (bundles.length < 500) hasMore = false;
@@ -200,7 +211,7 @@ async function pullRemoteBundles(token: string, errors: string[]): Promise<numbe
     const localIds = new Set((await db.bundles.toArray()).map((b) => b.id));
 
     // Filter to remote-only
-    const remoteOnly = remoteBundles.filter((rb: any) => !localIds.has(rb.id));
+    const remoteOnly = remoteBundles.filter((rb) => !localIds.has(rb.id));
 
     if (remoteOnly.length === 0) {
       console.log('[Toffee Sync] No remote-only bundles to pull.');
@@ -228,10 +239,11 @@ async function pullRemoteBundles(token: string, errors: string[]): Promise<numbe
             try {
               const s3Res = await fetch(detail.downloadUrl);
               if (s3Res.ok) {
-                // The S3 object is stored as base64 — read it as text
-                bundleData = await s3Res.text();
+                // S3 stores raw gzipped binary bytes; re-encode as base64 for local Dexie storage
+                const buffer = await s3Res.arrayBuffer();
+                bundleData = uint8ArrayToBase64(new Uint8Array(buffer));
               }
-            } catch (s3Err: any) {
+            } catch (s3Err: unknown) {
               console.warn(`[Toffee Sync] S3 download failed for ${remoteMeta.id}:`, s3Err);
             }
           }
@@ -270,8 +282,8 @@ async function pullRemoteBundles(token: string, errors: string[]): Promise<numbe
         }
       }
     }
-  } catch (err: any) {
-    errors.push(`Pull phase: ${err.message}`);
+  } catch (err: unknown) {
+    errors.push(`Pull phase: ${err instanceof Error ? err.message : String(err)}`);
   }
 
   return pulled;
@@ -329,8 +341,8 @@ async function processDeleteQueue(token: string, errors: string[]): Promise<numb
         }
       }
     }
-  } catch (err: any) {
-    errors.push(`Delete phase: ${err.message}`);
+  } catch (err: unknown) {
+    errors.push(`Delete phase: ${err instanceof Error ? err.message : String(err)}`);
   }
 
   return deleted;

@@ -1,14 +1,23 @@
 import type { FastifyInstance } from 'fastify';
+import { env } from '../../config/env.js';
 
 export default async function adminModule(fastify: FastifyInstance) {
   // Auth & Admin preHandler for all routes in this module
   fastify.addHook('preHandler', async (request, reply) => {
     // 1. Verify the user is authenticated via Firebase
-    await (fastify as any).verifyFirebaseToken(request, reply);
-    
+    await fastify.verifyFirebaseToken(request, reply);
+    if (reply.sent || !request.firebaseUser) {
+      return;
+    }
+
     // 2. Verify the authenticated user is the designated admin
-    const adminEmails = (process.env.ADMIN_EMAILS || '').split(',').map(e => e.trim());
-    if (!request.firebaseUser.email || !adminEmails.includes(request.firebaseUser.email)) {
+    const adminEmails = (env.ADMIN_EMAILS || '')
+      .split(',')
+      .map((e) => e.trim().toLowerCase())
+      .filter(Boolean);
+
+    const userEmail = request.firebaseUser.email?.toLowerCase();
+    if (!userEmail || !adminEmails.includes(userEmail)) {
       return reply.status(403).send({ error: 'Forbidden: Admin access only' });
     }
   });

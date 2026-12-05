@@ -59,7 +59,7 @@ export function softwareAppJsonLd(url: string) {
     '@type': 'SoftwareApplication',
     name: 'Toffee',
     applicationCategory: 'BrowserApplication',
-    operatingSystem: 'Chrome, Edge, Firefox',
+    operatingSystem: 'Microsoft Edge',
     description: 'AI Context Transfer Protocol — capture, compress, and transfer AI conversation context across ChatGPT, Claude, Gemini, and more.',
     url,
     offers: {

@@ -14,9 +14,10 @@ import {
   ChevronLeft,
   ChevronRight,
   CheckSquare,
+  Check,
 } from "lucide-react";
 import Link from "next/link";
-import { getBundles, deleteBundle, getTags, updateBundleTags, mergeBundles } from "@/lib/api";
+import { getBundles, deleteBundle, getTags, updateBundleTags, mergeBundles, createShareLink } from "@/lib/api";
 import type { BundleItem } from "@/lib/api";
 
 const PLATFORM_FILTERS = ["All", "chatgpt", "claude", "gemini", "copilot", "grok", "perplexity"];
@@ -52,6 +53,9 @@ export default function BundlesPage() {
   const [isMerging, setIsMerging] = useState(false);
   const [showStitchingModal, setShowStitchingModal] = useState(false);
   const [mergeName, setMergeName] = useState("");
+  const [sharingId, setSharingId] = useState<string | null>(null);
+  const [sharedId, setSharedId] = useState<string | null>(null);
+  const [shareMessage, setShareMessage] = useState("");
   const pageSize = 12;
 
   const loadBundles = useCallback(async () => {
@@ -110,22 +114,30 @@ export default function BundlesPage() {
   };
 
   const handleAddTag = async (bundle: BundleItem) => {
-    if (!newTagInput.trim()) return;
-    const tag = newTagInput.trim().toLowerCase();
-    if (bundle.tags?.includes(tag)) return;
+    const trimmed = newTagInput.trim().toLowerCase();
+    if (!trimmed) {
+      setEditingTagsFor(null);
+      setNewTagInput("");
+      return;
+    }
+    if (bundle.tags?.includes(trimmed)) {
+      setEditingTagsFor(null);
+      setNewTagInput("");
+      return;
+    }
 
-    const newTags = [...(bundle.tags || []), tag];
+    const newTags = [...(bundle.tags || []), trimmed];
     try {
       // Optimistic update
       setBundles(prev => prev.map(b => b.id === bundle.id ? { ...b, tags: newTags } : b));
       setNewTagInput("");
       setEditingTagsFor(null);
-      if (!customTags.includes(tag)) {
-        setCustomTags(prev => [...prev, tag]);
+      if (!customTags.includes(trimmed)) {
+        setCustomTags(prev => [...prev, trimmed]);
       }
       await updateBundleTags(bundle.id, newTags);
     } catch (err) {
-      console.error("Failed to update tags");
+      setError(err instanceof Error ? err.message : "Failed to update tags");
       loadBundles();
     }
   };
@@ -137,8 +149,28 @@ export default function BundlesPage() {
       setBundles(prev => prev.map(b => b.id === bundle.id ? { ...b, tags: newTags } : b));
       await updateBundleTags(bundle.id, newTags);
     } catch (err) {
-      console.error("Failed to update tags");
+      setError(err instanceof Error ? err.message : "Failed to remove tag");
       loadBundles();
+    }
+  };
+
+  const handleShare = async (id: string) => {
+    try {
+      setSharingId(id);
+      setError("");
+      const { token } = await createShareLink(id);
+      const url = `${window.location.origin}/share/${token}`;
+      await navigator.clipboard.writeText(url);
+      setSharedId(id);
+      setShareMessage(`Share link copied: ${url}`);
+      setTimeout(() => {
+        setSharedId(null);
+        setShareMessage("");
+      }, 4000);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to create share link");
+    } finally {
+      setSharingId(null);
     }
   };
 
@@ -185,6 +217,14 @@ export default function BundlesPage() {
           <AlertCircle className="w-4 h-4 flex-shrink-0" />
           <span>{error}</span>
           <button onClick={loadBundles} className="ml-auto text-xs underline hover:no-underline">Retry</button>
+        </div>
+      )}
+
+      {/* Share Success Banner */}
+      {shareMessage && (
+        <div className="flex items-center gap-3 px-4 py-3 rounded-xl bg-accent-emerald/10 border border-accent-emerald/20 text-sm text-accent-emerald">
+          <Check className="w-4 h-4 flex-shrink-0" />
+          <span className="truncate">{shareMessage}</span>
         </div>
       )}
 
@@ -336,8 +376,19 @@ export default function BundlesPage() {
                     </button>
                   )}
                   <div className="flex-1 min-w-[20px]" />
-                  <button className="p-1.5 rounded-lg text-navy-500 hover:text-navy-300 hover:bg-navy-800/50 transition-all">
-                    <Share2 className="w-3.5 h-3.5" />
+                  <button
+                    onClick={() => handleShare(bundle.id)}
+                    disabled={sharingId === bundle.id}
+                    title="Copy share link"
+                    className="p-1.5 rounded-lg text-navy-500 hover:text-navy-300 hover:bg-navy-800/50 transition-all disabled:opacity-50"
+                  >
+                    {sharingId === bundle.id ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : sharedId === bundle.id ? (
+                      <Check className="w-3.5 h-3.5 text-accent-emerald" />
+                    ) : (
+                      <Share2 className="w-3.5 h-3.5" />
+                    )}
                   </button>
                   <button
                     onClick={() => handleDelete(bundle.id)}

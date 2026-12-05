@@ -1,4 +1,4 @@
-import { Chrome, Download, Shield, Sparkles, ArrowRight } from "lucide-react";
+import { Globe, Download, Shield, Sparkles } from "lucide-react";
 import Link from "next/link";
 import Image from "next/image";
 import { PageTransition } from "@/components/ui/PageTransition";
@@ -13,8 +13,8 @@ export default function ExtensionPage() {
         <div className="flex flex-col lg:flex-row items-center gap-16 mb-24">
           <div className="flex-1 text-center lg:text-left">
             <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-toffee-500/10 border border-toffee-500/20 text-toffee-400 text-xs font-medium mb-6">
-              <Chrome className="w-4 h-4" />
-              <span>Available for Chrome & Edge</span>
+              <Globe className="w-4 h-4" />
+              <span>Available for Microsoft Edge</span>
             </div>
             
             <h1 className="text-4xl md:text-6xl font-extrabold text-white mb-6">

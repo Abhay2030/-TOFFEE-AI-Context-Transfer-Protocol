@@ -1,7 +1,7 @@
-import 'fastify';
+import type { FastifyReply, FastifyRequest } from 'fastify';
 
 declare module 'fastify' {
   interface FastifyInstance {
-    verifyFirebaseToken: (request: any, reply: any) => Promise<void>;
+    verifyFirebaseToken: (request: FastifyRequest, reply: FastifyReply) => Promise<void>;
   }
 }

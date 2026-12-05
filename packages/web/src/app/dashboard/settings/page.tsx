@@ -4,7 +4,7 @@ import { User, Shield, Moon, Globe, Bell, CreditCard, Trash2, LogOut, Loader2, C
 import { useState, useEffect } from "react";
 import { useTheme } from "next-themes";
 import { auth } from "@/utils/firebase/firebase";
-import { updateProfile, signOut, User as FirebaseUser } from "firebase/auth";
+import { onAuthStateChanged, updateProfile, signOut, User as FirebaseUser } from "firebase/auth";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
@@ -12,7 +12,7 @@ import Image from "next/image";
 export default function SettingsPage() {
   const { theme, setTheme } = useTheme();
   const [user, setUser] = useState<FirebaseUser | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(Boolean(auth));
   const router = useRouter();
 
   // Profile Form State
@@ -24,7 +24,10 @@ export default function SettingsPage() {
   const [notifications, setNotifications] = useState(true);
 
   useEffect(() => {
-    const unsubscribe = auth.onAuthStateChanged((currentUser) => {
+    if (!auth) {
+      return;
+    }
+    const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
       setUser(currentUser);
       if (currentUser) {
         setDisplayName(currentUser.displayName || "");
@@ -52,7 +55,9 @@ export default function SettingsPage() {
   };
 
   const handleSignOut = async () => {
-    await signOut(auth);
+    if (auth) {
+      await signOut(auth);
+    }
     router.push("/");
   };
 

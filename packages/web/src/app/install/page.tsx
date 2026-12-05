@@ -14,7 +14,7 @@ export default function InstallPage() {
             Install Toffee Extension
           </h1>
           <p className="text-lg text-navy-400 max-w-xl mx-auto">
-            Toffee is currently in Developer Preview. Follow these steps to install the unpacked extension directly into Chrome or Edge.
+            Toffee is currently in Developer Preview for Microsoft Edge. Follow these steps to install the unpacked extension directly into Microsoft Edge.
           </p>
         </div>
 
@@ -46,8 +46,8 @@ export default function InstallPage() {
                 <Settings className="w-5 h-5 text-accent-violet" /> Enable Developer Mode
               </h3>
               <p className="text-navy-400 text-sm leading-relaxed mb-4">
-                Open your browser&apos;s extension management page. For Chrome, go to <span className="font-mono text-white bg-navy-800 px-1 rounded">chrome://extensions/</span>.
-                Toggle <strong>Developer mode</strong> on in the top right corner.
+                Open Microsoft Edge&apos;s extension management page at <span className="font-mono text-white bg-navy-800 px-1 rounded">edge://extensions/</span>.
+                Toggle <strong>Developer mode</strong> on.
               </p>
             </div>
           </div>

@@ -27,6 +27,7 @@ export default function SharePage({
     source_platform: string;
     compression_profile: string;
     token_count_bundle: number;
+    downloadUrl?: string;
     expiresAt: string;
     expiresInHours: number;
     accessCount: number;
@@ -37,9 +38,8 @@ export default function SharePage({
     setLoading(true);
     setError("");
     try {
-      const url = new URL(
-        `${process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001"}/v1/share/${token}`
-      );
+      const apiBase = process.env.NEXT_PUBLIC_API_URL || "https://toffee-backend.onrender.com";
+      const url = new URL(`${apiBase}/v1/share/${token}`);
       if (pwd) url.searchParams.set("password", pwd);
 
       const res = await fetch(url.toString());
@@ -59,8 +59,9 @@ export default function SharePage({
         source_platform: data.bundle.source_platform,
         compression_profile: data.bundle.compression_profile,
         token_count_bundle: data.bundle.token_count_bundle,
+        downloadUrl: data.downloadUrl,
         expiresAt: data.expiresAt,
-        expiresInHours: Math.ceil((new Date(data.expiresAt).getTime() - Date.now()) / 3600000),
+        expiresInHours: Math.max(0, Math.ceil((new Date(data.expiresAt).getTime() - Date.now()) / 3600000)),
         accessCount: data.accessCount,
       });
       setNeedsPassword(false);
@@ -69,6 +70,22 @@ export default function SharePage({
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleDownload = () => {
+    if (!bundle?.downloadUrl) {
+      setError("Download link is unavailable for this bundle.");
+      return;
+    }
+    const a = document.createElement("a");
+    a.href = bundle.downloadUrl;
+    const safeName = (bundle.display_name || "bundle").replace(/[^a-z0-9-_]+/gi, "-").toLowerCase();
+    a.download = `${safeName}.toffee`;
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
   };
 
   return (
@@ -193,7 +210,7 @@ export default function SharePage({
                 </div>
               </div>
 
-              <button className="btn-primary w-full py-3">
+              <button onClick={handleDownload} disabled={!bundle.downloadUrl} className="btn-primary w-full py-3 disabled:opacity-50">
                 <Download className="w-4 h-4" />
                 Download .toffee Bundle
               </button>

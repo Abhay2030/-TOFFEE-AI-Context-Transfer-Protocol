@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 
 export default async function analyticsModule(fastify: FastifyInstance) {
   fastify.addHook('preHandler', async (request, reply) => {
-    await (fastify as any).verifyFirebaseToken(request, reply);
+    await fastify.verifyFirebaseToken(request, reply);
   });
 
   fastify.get('/usage', async (request) => {

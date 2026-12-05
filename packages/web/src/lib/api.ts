@@ -145,8 +145,31 @@ export async function mergeBundles(bundleIds: string[], display_name?: string): 
   });
 }
 
+export interface ShareLinkResult {
+  shareUrl: string;
+  token: string;
+  expiresAt: string;
+}
+
+export async function createShareLink(
+  bundleId: string,
+  options?: { expiresInHours?: number; password?: string; maxAccess?: number }
+): Promise<ShareLinkResult> {
+  return apiFetch<ShareLinkResult>(`/v1/bundles/${bundleId}/share`, {
+    method: 'POST',
+    body: JSON.stringify(options ?? {}),
+  });
+}
+
 export async function getMe(): Promise<{ user: UserProfile }> {
   return apiFetch<{ user: UserProfile }>('/v1/auth/me');
+}
+
+export async function syncUser(): Promise<{ synced: boolean; uid: string }> {
+  return apiFetch<{ synced: boolean; uid: string }>('/v1/auth/sync', {
+    method: 'POST',
+    body: JSON.stringify({}),
+  });
 }
 
 /**

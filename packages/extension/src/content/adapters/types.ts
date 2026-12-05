@@ -24,15 +24,17 @@ export interface ModelInfo {
   maxContextWindow: number;
 }
 
+interface ToffeeWindow extends Window {
+  __toffee_ping_registered?: boolean;
+  __toffee_adapters_initialized?: Record<string, boolean>;
+}
+
 /**
  * PlatformAdapter: The core abstraction for AI platform integration.
  *
  * Each supported AI platform implements this interface as a content script.
  * Adapters are loaded per-platform based on the manifest.json content_scripts
  * configuration and registered with the adapter registry.
- *
- * Per SRS §6.2.1: "The adapter registry is maintained in the Service Worker
- * and loaded dynamically based on the active tab hostname."
  */
 export interface PlatformAdapter {
   /** Unique platform identifier matching Platform enum */
@@ -121,6 +123,22 @@ export abstract class BasePlatformAdapter implements PlatformAdapter {
   }
 
   /**
+   * Filter out elements that are descendants of another matched element in the same list,
+   * preventing duplicate conversation turns when selectors match nested wrappers.
+   */
+  protected deduplicateNestedElements<T extends Element>(elements: T[]): T[] {
+    const set = new Set<Element>(elements);
+    return elements.filter((el) => {
+      let parent = el.parentElement;
+      while (parent) {
+        if (set.has(parent)) return false;
+        parent = parent.parentElement;
+      }
+      return true;
+    });
+  }
+
+  /**
    * Wait for a DOM element to appear (for lazy-loaded content).
    */
   protected waitForElement(selector: string, timeoutMs = 5000): Promise<Element | null> {
@@ -150,10 +168,9 @@ export abstract class BasePlatformAdapter implements PlatformAdapter {
 
   /**
    * Scroll to load all lazy-loaded conversation messages.
-   * Per FR-01-05: Handle paginated/lazy-loaded conversation history.
    */
   protected async scrollToLoadAll(containerSelector: string, delayMs = 300): Promise<void> {
-    const container = document.querySelector(containerSelector);
+    const container = this.safeQuerySelector(containerSelector);
     if (!container) return;
 
     let previousHeight = 0;
@@ -161,7 +178,7 @@ export abstract class BasePlatformAdapter implements PlatformAdapter {
     const maxAttempts = 50;
 
     while (attempts < maxAttempts) {
-      container.scrollTop = 0; // Scroll to top to load older messages
+      container.scrollTop = 0;
       await this.sleep(delayMs);
 
       if (container.scrollHeight === previousHeight) break;
@@ -169,39 +186,33 @@ export abstract class BasePlatformAdapter implements PlatformAdapter {
       attempts++;
     }
 
-    // Scroll back to bottom
     container.scrollTop = container.scrollHeight;
   }
 
   /**
    * Graceful Degradation: Fallback extraction if primary DOM selectors fail.
-   * Scrapes all paragraphs and pre-formatted text in the container.
    */
   protected performFallbackExtraction(containerSelector: string): ConversationTurn[] {
     console.warn(`[Toffee:${this.platformId}] Primary selectors failed. Attempting universal fallback extraction...`);
     const turns: ConversationTurn[] = [];
     const container = this.safeQuerySelector(containerSelector) || document.body;
-    
-    // Aggressively scan for standard conversational text elements, piercing shadow DOMs natively
+
     const contentNodes = this.safeQuerySelectorAll(
       'p, div.whitespace-pre-wrap, div.prose, div.markdown, div[dir="auto"], pre, code, .text-base, .message, user-message, model-response',
       container
     );
-    
+
     let combinedContent = '';
     const seenText = new Set<string>();
 
-    contentNodes.forEach(node => {
-      // Exclude hidden elements or tiny UI labels
+    contentNodes.forEach((node) => {
       const style = window.getComputedStyle(node);
       if (style.display === 'none' || style.visibility === 'hidden') return;
 
       const text = node.textContent?.trim();
-      // Only capture substantial text nodes to avoid grabbing UI buttons like "Copy", "Regenerate", etc.
       if (text && text.length > 8 && !seenText.has(text)) {
         seenText.add(text);
-        
-        // If it's a code block, preserve formatting
+
         if (node.tagName.toLowerCase() === 'pre' || node.tagName.toLowerCase() === 'code') {
           combinedContent += `\n\`\`\`\n${text}\n\`\`\`\n\n`;
         } else {
@@ -213,12 +224,12 @@ export abstract class BasePlatformAdapter implements PlatformAdapter {
     const finalContent = combinedContent.trim();
     if (finalContent.length > 0) {
       turns.push({
-        role: 'assistant', // Default to assistant for safety
+        role: 'assistant',
         content: finalContent,
-        metadata: { 
-          hasCode: finalContent.includes('```') || finalContent.includes('function ') || finalContent.includes('const '), 
-          hasTable: finalContent.includes('|') && finalContent.includes('---') 
-        }
+        metadata: {
+          hasCode: finalContent.includes('```') || finalContent.includes('function ') || finalContent.includes('const '),
+          hasTable: finalContent.includes('|') && finalContent.includes('---'),
+        },
       });
     }
 
@@ -226,18 +237,19 @@ export abstract class BasePlatformAdapter implements PlatformAdapter {
   }
 
   /**
-   * Type text into a textarea element or contenteditable (for injection).
-   * Robust against React synthetic events, Vue, and ProseMirror/Slate editors.
+   * Type text into a resolved HTMLElement (textarea, input, or contenteditable).
+   * Robust against React synthetic events, Vue, and ProseMirror/Slate/Quill editors.
    */
-  protected async typeIntoTextarea(selector: string, text: string): Promise<boolean> {
-    const el = this.safeQuerySelector<HTMLElement>(selector);
+  protected typeIntoElement(el: HTMLElement | null, text: string): boolean {
     if (!el) return false;
 
     el.focus();
 
     if (el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement) {
-      // 1. Try bypassing React's overriding of the value setter
-      const nativeInputValueSetter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value')?.set;
+      const proto = el instanceof HTMLInputElement
+        ? window.HTMLInputElement.prototype
+        : window.HTMLTextAreaElement.prototype;
+      const nativeInputValueSetter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
       if (nativeInputValueSetter) {
         nativeInputValueSetter.call(el, text);
       } else {
@@ -246,29 +258,59 @@ export abstract class BasePlatformAdapter implements PlatformAdapter {
       el.dispatchEvent(new Event('input', { bubbles: true }));
       el.dispatchEvent(new Event('change', { bubbles: true }));
       return true;
-    } 
-    
-    // 2. It's a contenteditable (ChatGPT ProseMirror, Claude, Grok, Copilot)
+    }
+
     if (el.getAttribute('contenteditable') === 'true' || el.isContentEditable) {
-      // Strategy A: document.execCommand (Simulates user typing/pasting perfectly in most browsers)
       const execSuccess = document.execCommand('insertText', false, text);
       if (execSuccess) return true;
 
-      // Strategy B: Simulate a native Paste Event (Perfect for ProseMirror/Slate)
       const dataTransfer = new DataTransfer();
       dataTransfer.setData('text/plain', text);
       const pasteEvent = new ClipboardEvent('paste', {
         clipboardData: dataTransfer,
         bubbles: true,
-        cancelable: true
+        cancelable: true,
       });
       el.dispatchEvent(pasteEvent);
-      
-      // We assume paste event worked because it's standard for rich text editors
       return true;
     }
 
     return false;
+  }
+
+  /**
+   * Query an element by selector and type text into it.
+   */
+  protected async typeIntoTextarea(selector: string, text: string): Promise<boolean> {
+    const el = this.safeQuerySelector<HTMLElement>(selector);
+    return this.typeIntoElement(el, text);
+  }
+
+  /**
+   * Shared injection flow with clipboard mode and automatic clipboard fallback.
+   */
+  protected async injectWithClipboardFallback(
+    selector: string,
+    formattedPrompt: string,
+    opts: InjectionOptions
+  ): Promise<InjectionResult> {
+    if (opts.mode === 'clipboard') {
+      await navigator.clipboard.writeText(formattedPrompt);
+      return { success: true, tokensInjected: Math.ceil(formattedPrompt.length / 4), method: 'clipboard' };
+    }
+
+    const success = await this.typeIntoTextarea(selector, formattedPrompt);
+    if (!success) {
+      console.warn(`[Toffee:${this.platformId}] textarea injection failed, falling back to clipboard`);
+      await navigator.clipboard.writeText(formattedPrompt);
+      return { success: true, tokensInjected: Math.ceil(formattedPrompt.length / 4), method: 'clipboard' };
+    }
+
+    return {
+      success: true,
+      tokensInjected: Math.ceil(formattedPrompt.length / 4),
+      method: 'textarea',
+    };
   }
 
   protected sleep(ms: number): Promise<void> {
@@ -277,13 +319,12 @@ export abstract class BasePlatformAdapter implements PlatformAdapter {
 
   /**
    * Register a PING handler so the background service worker can verify
-   * this content script is alive and responsive. Must be called once
-   * during content script initialization.
+   * this content script is alive and responsive.
    */
   registerPingHandler(): void {
-    // Guard against duplicate registrations (e.g. if script is injected twice)
-    if ((window as any).__toffee_ping_registered) return;
-    (window as any).__toffee_ping_registered = true;
+    const win = window as ToffeeWindow;
+    if (win.__toffee_ping_registered) return;
+    win.__toffee_ping_registered = true;
 
     chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       if (message.type === 'TOFFEE_PING') {
@@ -292,4 +333,64 @@ export abstract class BasePlatformAdapter implements PlatformAdapter {
       }
     });
   }
+}
+
+/**
+ * Shared content-script bootstrap for all platform adapters.
+ * Guards against duplicate initialization and handles CAPTURE_REQUEST / INJECT_CONTEXT.
+ */
+export function initializeAdapter(adapter: BasePlatformAdapter): void {
+  const win = window as ToffeeWindow;
+  win.__toffee_adapters_initialized = win.__toffee_adapters_initialized || {};
+
+  if (win.__toffee_adapters_initialized[adapter.platformId] || !adapter.detect()) {
+    return;
+  }
+
+  win.__toffee_adapters_initialized[adapter.platformId] = true;
+  console.log(`[Toffee] ${adapter.platformId} platform detected`);
+
+  adapter.registerPingHandler();
+
+  chrome.runtime.sendMessage({
+    type: 'PLATFORM_DETECTED',
+    payload: { platform: adapter.platformId, model: adapter.detectModel() },
+  }).catch(() => {});
+
+  chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+    if (message.type === 'CAPTURE_REQUEST') {
+      adapter
+        .extractConversation()
+        .then((conversation) => {
+          sendResponse({
+            success: true,
+            messageCount: conversation.turns.length,
+            conversation,
+          });
+        })
+        .catch((error: unknown) => {
+          const msg = error instanceof Error ? error.message : String(error);
+          chrome.runtime.sendMessage({
+            type: 'CAPTURE_ERROR',
+            payload: { error: msg },
+          }).catch(() => {});
+          sendResponse({ success: false, error: msg });
+        });
+      return true;
+    }
+
+    if (message.type === 'INJECT_CONTEXT') {
+      const payload = message.payload as { formattedPrompt: string; options: InjectionOptions };
+      adapter
+        .injectContext(payload.formattedPrompt, payload.options)
+        .then(sendResponse)
+        .catch((error: unknown) => {
+          sendResponse({
+            success: false,
+            error: error instanceof Error ? error.message : String(error),
+          });
+        });
+      return true;
+    }
+  });
 }

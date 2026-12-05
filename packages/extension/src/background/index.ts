@@ -3,6 +3,7 @@
 // Production-grade content script injection & message routing
 // ============================================================
 
+import type { RawConversation } from '@toffee/shared';
 import { requestPersistentStorage, db } from '../db/database';
 import { v4 as uuid } from 'uuid';
 import { runFullSync, getSyncStatus, queueDeleteForSync } from './syncEngine';
@@ -19,7 +20,7 @@ chrome.runtime.onInstalled.addListener(async (details) => {
     await chrome.storage.local.set({
       toffee_settings: {
         cloudSync: false,
-        darkMode: false,
+        darkMode: true,
         language: 'en',
         defaultCompressionProfile: 'standard',
         defaultTokenBudget: 4096,
@@ -42,9 +43,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
   handleMessage(message, sender)
     .then(sendResponse)
-    .catch((error) => {
+    .catch((error: unknown) => {
       console.error('[Toffee] Message handling error:', error);
-      sendResponse({ error: error.message });
+      sendResponse({ error: error instanceof Error ? error.message : String(error) });
     });
 
   return isAsync; // Only hold the port open if necessary
@@ -55,6 +56,9 @@ async function handleMessage(
   _sender: chrome.runtime.MessageSender
 ): Promise<unknown> {
   switch (message.type) {
+    case 'DETECT_PLATFORM':
+      return handleDetectPlatform();
+
     case 'CAPTURE_REQUEST':
       return handleCaptureRequest();
 
@@ -90,6 +94,30 @@ async function handleMessage(
 
 // ── Platform URL Mapping ─────────────────────────────────────
 
+interface WebAccessibleResourceEntry {
+  resources?: string[];
+  matches?: string[];
+}
+
+function detectPlatformFromUrl(tabUrl: string): string | null {
+  try {
+    const { hostname, pathname } = new URL(tabUrl);
+    if (hostname.includes('chatgpt.com') || hostname.includes('chat.openai.com')) return 'chatgpt';
+    if (hostname.includes('claude.ai')) return 'claude';
+    if (hostname.includes('gemini.google.com')) return 'gemini';
+    if (hostname.includes('copilot.microsoft.com') || (hostname.includes('bing.com') && pathname.startsWith('/chat'))) {
+      return 'copilot';
+    }
+    if (hostname.includes('grok.com') || (hostname.includes('x.com') && pathname.startsWith('/i/grok'))) {
+      return 'grok';
+    }
+    if (hostname.includes('perplexity.ai')) return 'perplexity';
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Resolve content script JS files for the active tab URL by reading
  * the manifest's content_scripts entries (and web_accessible_resources
@@ -111,20 +139,18 @@ function getContentScriptChunks(tabUrl: string): string[] {
       }
     }
 
-    const resources = manifest.web_accessible_resources || [];
-    for (const entry of resources as any[]) {
+    const resources = (manifest.web_accessible_resources || []) as WebAccessibleResourceEntry[];
+    for (const entry of resources) {
       if (typeof entry !== 'object' || !entry.matches) continue;
 
-      const matches: string[] = entry.matches || [];
+      const matches = entry.matches || [];
       if (matches.length === 1 && matches[0] === '<all_urls>') continue;
 
       for (const pattern of matches) {
         if (pattern === '<all_urls>') continue;
 
         if (urlMatchesPattern(url, pattern)) {
-          const jsChunks = (entry.resources || []).filter(
-            (r: string) => r.endsWith('.js')
-          );
+          const jsChunks = (entry.resources || []).filter((r) => r.endsWith('.js'));
           if (jsChunks.length > 0) {
             return jsChunks;
           }
@@ -138,7 +164,7 @@ function getContentScriptChunks(tabUrl: string): string[] {
 }
 
 /**
- * Check if a URL matches a Chrome extension match pattern.
+ * Check if a URL matches an Edge extension match pattern.
  * Handles patterns like "https://chat.openai.com/*" and "https://x.com/i/grok*".
  */
 function urlMatchesPattern(url: URL, pattern: string): boolean {
@@ -227,9 +253,9 @@ async function injectContentScript(tabId: number, tabUrl: string): Promise<boole
         alive = true;
         break;
       }
-      await new Promise(r => setTimeout(r, 50));
+      await new Promise((r) => setTimeout(r, 50));
     }
-    
+
     console.log(`[Toffee] Programmatically injected ${sorted.length} chunks into tab ${tabId}. Alive: ${alive}`);
     return alive;
   } catch (err) {
@@ -243,71 +269,103 @@ async function injectContentScript(tabId: number, tabUrl: string): Promise<boole
  * First checks if one is already alive (ping), then injects if not.
  */
 async function ensureContentScript(tabId: number, tabUrl: string): Promise<boolean> {
-  // Step 1: Check if content script is already running
   const alive = await isContentScriptAlive(tabId);
   if (alive) {
     console.log('[Toffee] Content script already alive in tab');
     return true;
   }
 
-  // Step 2: Programmatic injection
   console.log('[Toffee] Content script not alive, injecting programmatically...');
-  const injected = await injectContentScript(tabId, tabUrl);
-  if (!injected) return false;
-
-  // Step 3: Verify injection worked (polling is handled in injectContentScript)
-  return injected;
+  return injectContentScript(tabId, tabUrl);
 }
 
 // ── Message Handlers ─────────────────────────────────────────
+
+async function handleDetectPlatform() {
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (!tab?.url) {
+    return { platform: null, supported: false };
+  }
+  const platform = detectPlatformFromUrl(tab.url);
+  return { platform, supported: platform !== null };
+}
 
 async function handleCaptureRequest() {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   if (!tab?.id || !tab.url) return { error: 'No active tab found' };
 
-  // Check if we're on a supported platform
+  const platform = detectPlatformFromUrl(tab.url);
   const chunks = getContentScriptChunks(tab.url);
   if (chunks.length === 0) {
-    return { error: 'This page is not a supported AI platform. Navigate to ChatGPT, Claude, Gemini, Copilot, Grok, or Perplexity.' };
+    return {
+      error:
+        'This page is not a supported AI platform. Navigate to ChatGPT, Claude, Gemini, Copilot, Grok, or Perplexity.',
+    };
   }
 
-  // Ensure content script is injected and alive
   const ready = await ensureContentScript(tab.id, tab.url);
   if (!ready) {
     return { error: 'Content script not available on this page. Try refreshing the page (F5).' };
   }
 
   try {
-    const response = await chrome.tabs.sendMessage(tab.id, {
+    const response = (await chrome.tabs.sendMessage(tab.id, {
       type: 'CAPTURE_REQUEST',
       payload: { selective: false },
-    });
+    })) as {
+      success?: boolean;
+      messageCount?: number;
+      conversation?: RawConversation;
+      error?: string;
+    };
+
+    if (response?.success && response.conversation) {
+      const saved = await saveCapturedConversation(response.conversation);
+      if (!saved.success) {
+        return { success: false, error: saved.error || 'Failed to persist captured conversation' };
+      }
+      return {
+        success: true,
+        conversationId: saved.id,
+        platform: response.conversation.platform || platform,
+        messageCount: response.conversation.turns.length,
+      };
+    }
+
     return response;
   } catch {
     return { error: 'Content script not available on this page. Try refreshing the page (F5).' };
   }
 }
 
-async function handleCaptureResult(payload: any) {
-  console.log('[Toffee] Capture result received', payload);
-  
-  if (!payload || !payload.turns) return { success: false, error: 'Invalid payload' };
-
+async function saveCapturedConversation(
+  conversation: RawConversation
+): Promise<{ success: boolean; id?: string; error?: string }> {
   try {
+    const id = uuid();
     await db.conversations.put({
-      id: uuid(),
-      platform: payload.platform,
-      model: payload.model,
-      turns: JSON.stringify(payload.turns),
-      messageCount: payload.turns.length,
-      capturedAt: payload.capturedAt,
+      id,
+      platform: conversation.platform,
+      model: conversation.model,
+      turns: JSON.stringify(conversation.turns),
+      messageCount: conversation.turns.length,
+      capturedAt: conversation.capturedAt || new Date().toISOString(),
       processed: false,
     });
-    return { success: true };
-  } catch (error: any) {
+    return { success: true, id };
+  } catch (error: unknown) {
     console.error('[Toffee] Failed to save conversation:', error);
-    return { success: false, error: error.message };
+    return { success: false, error: error instanceof Error ? error.message : String(error) };
   }
+}
+
+async function handleCaptureResult(payload: unknown) {
+  console.log('[Toffee] Capture result received', payload);
+  const data = payload as Partial<RawConversation> | null;
+  if (!data || !Array.isArray(data.turns) || !data.platform || !data.model) {
+    return { success: false, error: 'Invalid payload' };
+  }
+  return saveCapturedConversation(data as RawConversation);
 }
 
 async function handleCaptureError(payload: unknown) {
@@ -315,7 +373,7 @@ async function handleCaptureError(payload: unknown) {
   return { acknowledged: true };
 }
 
-async function handlePlatformDetected(payload: any) {
+async function handlePlatformDetected(payload: unknown) {
   console.log('[Toffee] Platform detected:', payload);
   return { acknowledged: true };
 }
@@ -324,7 +382,14 @@ async function handleInjectRequest(payload: unknown) {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   if (!tab?.id || !tab.url) return { error: 'No active tab found' };
 
-  // Ensure content script is injected and alive
+  const chunks = getContentScriptChunks(tab.url);
+  if (chunks.length === 0) {
+    return {
+      error:
+        'This page is not a supported AI platform. Navigate to ChatGPT, Claude, Gemini, Copilot, Grok, or Perplexity (or use Clipboard mode).',
+    };
+  }
+
   const ready = await ensureContentScript(tab.id, tab.url);
   if (!ready) {
     return { error: 'Content script not available on this page. Try refreshing the page (F5).' };
@@ -345,9 +410,9 @@ async function handleGetLibrary() {
   try {
     const bundles = await db.bundles.orderBy('createdAt').reverse().toArray();
     return { bundles, total: bundles.length };
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('[Toffee] Failed to get library from Dexie:', error);
-    return { bundles: [], total: 0, error: error.message };
+    return { bundles: [], total: 0, error: error instanceof Error ? error.message : String(error) };
   }
 }
 
@@ -358,22 +423,24 @@ async function handleSyncStatus() {
 async function handleTriggerSync() {
   console.log('[Toffee] Manual sync triggered from popup');
   const result = await runFullSync();
-  return { success: true, ...result };
+  return { success: result.errors.length === 0, ...result };
 }
 
-async function handleDeleteBundle(payload: any) {
-  if (!payload?.bundleId) return { error: 'Missing bundleId' };
+async function handleDeleteBundle(payload: unknown) {
+  const data = payload as { bundleId?: string } | null;
+  if (!data?.bundleId) return { error: 'Missing bundleId' };
 
   try {
-    // Queue the remote delete for next sync
-    await queueDeleteForSync(payload.bundleId);
-    // Delete locally
-    await db.bundles.delete(payload.bundleId);
-    console.log(`[Toffee] Bundle ${payload.bundleId} deleted locally and queued for remote delete.`);
+    // Only queue remote delete for cloud-synced bundles (not local demo bundles)
+    if (!data.bundleId.startsWith('demo-')) {
+      await queueDeleteForSync(data.bundleId);
+    }
+    await db.bundles.delete(data.bundleId);
+    console.log(`[Toffee] Bundle ${data.bundleId} deleted locally.`);
     return { success: true };
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('[Toffee] Delete bundle error:', error);
-    return { success: false, error: error.message };
+    return { success: false, error: error instanceof Error ? error.message : String(error) };
   }
 }
 
@@ -387,7 +454,6 @@ chrome.alarms.get('toffee-sync', (existing) => {
 
 chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === 'toffee-sync') {
-    // Run the full bidirectional sync engine
     runFullSync().catch((err) => {
       console.error('[Toffee] Background sync alarm error:', err);
     });

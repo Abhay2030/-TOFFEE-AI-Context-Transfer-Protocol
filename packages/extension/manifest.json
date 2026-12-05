@@ -1,6 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Toffee — AI Context Transfer",
+  "short_name": "Toffee",
   "description": "Transfer AI context between ChatGPT, Claude, Gemini, Copilot, Grok & Perplexity. Never re-explain yourself again.",
   "version": "1.0.0",
   "icons": {
@@ -77,14 +78,6 @@
     "identity",
     "scripting"
   ],
-  "oauth2": {
-    "client_id": "43583534571-9pfhr8h8akdv2f4hf91glud3df7qfgcj.apps.googleusercontent.com",
-    "scopes": [
-      "openid",
-      "email",
-      "profile"
-    ]
-  },
   "host_permissions": [
     "https://chat.openai.com/*",
     "https://chatgpt.com/*",
@@ -114,6 +107,5 @@
         "https://www.perplexity.ai/*"
       ]
     }
-  ],
-  "minimum_chrome_version": "120"
+  ]
 }

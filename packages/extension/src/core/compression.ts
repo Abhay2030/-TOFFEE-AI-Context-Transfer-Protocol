@@ -11,11 +11,28 @@ export async function gzipString(input: string): Promise<Uint8Array> {
 }
 
 export async function gunzipString(compressed: Uint8Array): Promise<string> {
-  const stream = new Blob([compressed as any]).stream();
+  const stream = new Blob([new Uint8Array(compressed)]).stream();
   const decompressedStream = stream.pipeThrough(new DecompressionStream('gzip'));
   const response = new Response(decompressedStream);
   const blob = await response.blob();
   return blob.text();
+}
+
+export async function decompressStoredBundleData(bundleData: string): Promise<string> {
+  let payloadB64 = bundleData;
+
+  // Encrypted payloads use `<iv_base64>:<ciphertext_base64>` format
+  if (bundleData.includes(':')) {
+    const { toffee_encryption_password } = await chrome.storage.local.get('toffee_encryption_password');
+    if (!toffee_encryption_password) {
+      throw new Error('This bundle is encrypted, but no decryption password is configured.');
+    }
+    const { deriveEncryptionKey, decryptData } = await import('@toffee/shared');
+    const key = await deriveEncryptionKey(toffee_encryption_password);
+    payloadB64 = await decryptData(bundleData, key);
+  }
+
+  return gunzipString(base64ToUint8Array(payloadB64));
 }
 
 export function uint8ArrayToBase64(bytes: Uint8Array): string {

@@ -11,6 +11,7 @@ import {
   onAuthStateChanged,
 } from "firebase/auth";
 import { auth, googleProvider, githubProvider } from "@/utils/firebase/firebase";
+import { syncUser } from "@/lib/api";
 import { useEffect } from "react";
 
 export default function LoginPage() {
@@ -51,12 +52,16 @@ export default function LoginPage() {
   };
 
   const handleOAuth = async (provider: 'google' | 'github') => {
+    if (!auth) {
+      setError('Authentication service is not configured.');
+      return;
+    }
     try {
       setLoading(true);
       setError("");
       const authProvider = provider === 'google' ? googleProvider : githubProvider;
-      const result = await signInWithPopup(auth!, authProvider);
-      const idToken = await result.user.getIdToken();
+      await signInWithPopup(auth, authProvider);
+      await syncUser().catch(() => {});
       router.push("/dashboard");
     } catch (err) {
       setError(getFirebaseErrorMessage(err));
@@ -66,12 +71,16 @@ export default function LoginPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!auth) {
+      setError('Authentication service is not configured.');
+      return;
+    }
     setLoading(true);
     setError("");
 
     try {
-      const result = await signInWithEmailAndPassword(auth!, email, password);
-      const idToken = await result.user.getIdToken();
+      await signInWithEmailAndPassword(auth, email, password);
+      await syncUser().catch(() => {});
       router.push("/dashboard");
     } catch (err) {
       setError(getFirebaseErrorMessage(err));

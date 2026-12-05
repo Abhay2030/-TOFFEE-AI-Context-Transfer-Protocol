@@ -20,8 +20,6 @@ Transfer AI conversations seamlessly across ChatGPT, Claude, Gemini, Copilot, Gr
 
 ---
 
-[![Chrome Extension](https://img.shields.io/badge/Chrome-Extension-4285F4?style=for-the-badge&logo=googlechrome&logoColor=white)](#)
-
 [![Edge Add-on](https://img.shields.io/badge/Microsoft-Edge-0078D7?style=for-the-badge&logo=microsoftedge&logoColor=white)](#)
 
 [![Version](https://img.shields.io/github/v/release/Abhay2030/toffee?style=for-the-badge)](#)
@@ -36,7 +34,7 @@ Transfer AI conversations seamlessly across ChatGPT, Claude, Gemini, Copilot, Gr
 
 [![React](https://img.shields.io/badge/React-19-61DAFB?style=for-the-badge&logo=react)](#)
 
-[![Manifest V3](https://img.shields.io/badge/Chrome-Manifest_V3-green?style=for-the-badge)](#)
+[![Manifest V3](https://img.shields.io/badge/Edge-Manifest_V3-green?style=for-the-badge)](#)
 
 </div>
 
@@ -194,7 +192,7 @@ Enterprise-grade security for context storage and transfer.
 
 ## 🖥 Browser Extension
 
-Native Chrome and Microsoft Edge support.
+Native Microsoft Edge support (Manifest V3).
 
 ---
 

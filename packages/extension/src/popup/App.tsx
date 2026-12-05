@@ -8,8 +8,9 @@ import Analytics from './pages/Analytics';
 import SettingsPage from './pages/Settings';
 import Login from './pages/Login';
 import { auth } from '../lib/firebase';
-import { User } from 'firebase/auth';
+import type { User } from 'firebase/auth/web-extension';
 import { useGuestStore } from './stores/guestStore';
+import { useSettingsStore } from './stores/settingsStore';
 
 type Tab = 'home' | 'capture' | 'inject' | 'analytics' | 'settings';
 
@@ -26,10 +27,11 @@ export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [loadingAuth, setLoadingAuth] = useState(true);
   const { isGuest, isLoading: loadingGuest, loadGuestState } = useGuestStore();
+  const { loadFromStorage } = useSettingsStore();
 
   useEffect(() => {
-    // Load guest state from storage
     loadGuestState();
+    loadFromStorage();
 
     const unsubscribe = auth.onAuthStateChanged((currentUser) => {
       setUser(currentUser);
@@ -48,7 +50,7 @@ export default function App() {
       unsubscribe();
       window.removeEventListener('navigate', handleNavigate);
     };
-  }, []);
+  }, [loadGuestState, loadFromStorage]);
 
   const renderPage = () => {
     switch (activeTab) {

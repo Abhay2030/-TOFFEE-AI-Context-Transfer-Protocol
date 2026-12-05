@@ -10,6 +10,7 @@ import swagger from '@fastify/swagger';
 import swaggerUi from '@fastify/swagger-ui';
 
 import { env } from './config/env.js';
+import { isOriginAllowed } from './config/cors.js';
 import { firebaseAuth } from './config/firebase.js';
 
 // Module imports
@@ -33,9 +34,6 @@ declare module 'fastify' {
       email?: string;
       name?: string;
     };
-  }
-  interface FastifyInstance {
-    verifyFirebaseToken: any;
   }
 }
 
@@ -64,29 +62,14 @@ async function bootstrap() {
 
   await app.register(cors, {
     origin: (origin, cb) => {
-      // In development, allow all
-      if (env.NODE_ENV !== 'production') {
-        return cb(null, true);
+      if (
+        env.NODE_ENV === 'production' &&
+        !env.EXTENSION_ID &&
+        (origin?.startsWith('extension://') || origin?.startsWith('chrome-extension://'))
+      ) {
+        app.log.warn('No EXTENSION_ID provided in env, allowing Edge extension origin in CORS.');
       }
-      
-      // In production, allow web app and specific extension
-      const allowedOrigins = [
-        'https://toffee.ai',
-        'https://toffee-ai-context-transfer-protocol-red.vercel.app'
-      ];
-      
-      // Also allow any dynamic Vercel preview URLs
-      const isVercelPreview = origin && origin.endsWith('.vercel.app');
-      
-      if (env.EXTENSION_ID) {
-        allowedOrigins.push(`chrome-extension://${env.EXTENSION_ID}`);
-      } else {
-        // Fallback for safety if no specific ID provided, but warn
-        app.log.warn('No EXTENSION_ID provided in env, allowing all chrome extensions in CORS.');
-        allowedOrigins.push('chrome-extension://*');
-      }
-
-      if (!origin || allowedOrigins.includes(origin) || isVercelPreview || (allowedOrigins.includes('chrome-extension://*') && origin.startsWith('chrome-extension://'))) {
+      if (isOriginAllowed(origin)) {
         return cb(null, true);
       }
       cb(new Error('Not allowed by CORS'), false);
@@ -109,10 +92,12 @@ async function bootstrap() {
     const authHeader = request.headers.authorization;
     let idToken = '';
 
+    const query = request.query as { token?: unknown } | undefined;
+
     if (authHeader && authHeader.startsWith('Bearer ')) {
       idToken = authHeader.substring(7);
-    } else if (request.query && (request.query as any).token) {
-      idToken = (request.query as any).token;
+    } else if (query && typeof query.token === 'string') {
+      idToken = query.token;
     }
 
     if (!idToken) {

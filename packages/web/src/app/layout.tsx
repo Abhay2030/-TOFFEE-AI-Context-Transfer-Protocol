@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { Inter, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import SmoothScroll from "@/components/layout/SmoothScroll";
 import { ThemeProvider } from "@/components/providers/ThemeProvider";
@@ -9,9 +8,6 @@ import ServiceWorkerRegister from "@/components/pwa/ServiceWorkerRegister";
 import GoogleAdSense from "@/components/monetization/GoogleAdSense";
 import { Analytics } from "@vercel/analytics/react";
 import { GlobalLoader } from "@/components/ui/GlobalLoader";
-
-const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
-const jetbrainsMono = JetBrains_Mono({ subsets: ["latin"], variable: "--font-jetbrains-mono" });
 
 export const metadata: Metadata = {
   title: "Toffee — AI Context Transfer Protocol",
@@ -59,7 +55,7 @@ export default function RootLayout({
   
   return (
     <html lang="en" suppressHydrationWarning>
-      <body className={`${inter.variable} ${jetbrainsMono.variable} font-sans min-h-screen bg-navy-950 text-navy-100 antialiased relative overflow-x-hidden`}>
+      <body className="font-sans min-h-screen bg-navy-950 text-navy-100 antialiased relative overflow-x-hidden">
         <JsonLd data={organizationJsonLd(SITE_URL)} />
         <JsonLd data={websiteJsonLd(SITE_URL)} />
         <JsonLd data={softwareAppJsonLd(SITE_URL)} />

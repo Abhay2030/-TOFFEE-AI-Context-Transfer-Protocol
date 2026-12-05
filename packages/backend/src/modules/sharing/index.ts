@@ -6,6 +6,10 @@ import type { FastifyInstance } from 'fastify';
 import { v4 as uuid } from 'uuid';
 import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
+import { GetObjectCommand } from '@aws-sdk/client-s3';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+import { env } from '../../config/env.js';
+import { s3 } from '../../config/s3.js';
 import {
   UuidParamsSchema,
   CreateShareBodySchema,
@@ -16,7 +20,7 @@ import {
 export default async function sharingModule(fastify: FastifyInstance) {
   // ── POST /bundles/:id/share — Create share link ────────────
   fastify.post('/bundles/:id/share', {
-    preHandler: [async (request, reply) => { await (fastify as any).verifyFirebaseToken(request, reply); }],
+    preHandler: [async (request, reply) => { await fastify.verifyFirebaseToken(request, reply); }],
   }, async (request, reply) => {
     const { uid } = request.firebaseUser;
 
@@ -26,7 +30,7 @@ export default async function sharingModule(fastify: FastifyInstance) {
     }
     const { id } = paramsParsed.data;
 
-    const bodyParsed = CreateShareBodySchema.safeParse(request.body);
+    const bodyParsed = CreateShareBodySchema.safeParse(request.body ?? {});
     if (!bodyParsed.success) {
       return reply.status(400).send({ error: 'Invalid request body', details: bodyParsed.error.flatten().fieldErrors });
     }
@@ -53,7 +57,7 @@ export default async function sharingModule(fastify: FastifyInstance) {
     );
 
     return {
-      shareUrl: `https://toffee.ai/share/${shareToken}`,
+      shareUrl: `${env.FRONTEND_URL.replace(/\/$/, '')}/share/${shareToken}`,
       token: shareToken,
       expiresAt: expiresAt.toISOString(),
     };
@@ -100,6 +104,19 @@ export default async function sharingModule(fastify: FastifyInstance) {
       [share.id]
     );
 
+    let downloadUrl: string | undefined;
+    if (share.s3_key) {
+      try {
+        downloadUrl = await getSignedUrl(
+          s3,
+          new GetObjectCommand({ Bucket: env.AWS_S3_BUCKET, Key: share.s3_key }),
+          { expiresIn: 3600 }
+        );
+      } catch (err) {
+        fastify.log.warn({ err, s3Key: share.s3_key }, 'Failed to generate download URL for shared bundle');
+      }
+    }
+
     return {
       bundle: {
         display_name: share.display_name,
@@ -107,6 +124,7 @@ export default async function sharingModule(fastify: FastifyInstance) {
         compression_profile: share.compression_profile,
         token_count_bundle: share.token_count_bundle,
       },
+      downloadUrl,
       expiresAt: share.expires_at,
       accessCount: share.access_count + 1,
     };

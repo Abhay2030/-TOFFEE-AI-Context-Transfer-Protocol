@@ -44,7 +44,7 @@ class SSEService {
   /**
    * Broadcast an event to all active connections for a specific user
    */
-  sendToUser(userId: string, event: string, data: any) {
+  sendToUser(userId: string, event: string, data: unknown) {
     const userClients = this.clients.get(userId);
     if (userClients) {
       for (const reply of userClients) {
@@ -56,12 +56,12 @@ class SSEService {
   /**
    * Write SSE payload to the raw Node.js ServerResponse
    */
-  private sendToReply(reply: FastifyReply, event: string, data: any) {
+  private sendToReply(reply: FastifyReply, event: string, data: unknown) {
     // Standard Server-Sent Events format
     const payload = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
     try {
       reply.raw.write(payload);
-    } catch (err) {
+    } catch {
       // Ignore write errors (e.g. client just disconnected)
     }
   }

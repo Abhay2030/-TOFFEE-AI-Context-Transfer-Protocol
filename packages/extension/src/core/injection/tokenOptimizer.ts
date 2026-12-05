@@ -23,7 +23,11 @@ export function optimizeBundleForInjection(
   tokensProjected: number;
   tokensTrimmed: number;
 } {
-  const modelLimit = Object.values(TOKEN_LIMITS).find((l: ModelTokenLimit) => l.modelName === constraints.targetModel);
+  const modelLimit =
+    TOKEN_LIMITS[constraints.targetModel] ||
+    Object.values(TOKEN_LIMITS).find(
+      (l: ModelTokenLimit) => l.modelName.toLowerCase() === constraints.targetModel.toLowerCase()
+    );
   const maxContext = modelLimit?.maxContextWindow || 8192; // Default fallback
 
   const budgetRatio = constraints.userBudgetPercentage ? constraints.userBudgetPercentage / 100 : 0.5;
@@ -33,7 +37,10 @@ export function optimizeBundleForInjection(
     targetLimit = constraints.maxAbsoluteTokens;
   }
 
-  const currentTokens = bundle.token_count_bundle;
+  const currentTokens =
+    typeof bundle.token_count_bundle === 'number' && !Number.isNaN(bundle.token_count_bundle)
+      ? bundle.token_count_bundle
+      : estimateTokens(JSON.stringify(bundle));
 
   if (currentTokens <= targetLimit) {
     return { optimizedBundle: bundle, tokensProjected: currentTokens, tokensTrimmed: 0 };

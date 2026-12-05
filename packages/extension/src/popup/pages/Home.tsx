@@ -1,34 +1,54 @@
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useEffect, useState, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { FolderOpen, Plus, Search, FileText, ArrowRightLeft, Trash2, Copy, Check, Loader2 } from 'lucide-react';
+import { FolderOpen, Plus, Search, FileText, ArrowRightLeft, Trash2, Copy, Check, Loader2, Download, AlertCircle } from 'lucide-react';
 import { useLibraryStore } from '../stores/libraryStore';
-import { db } from '../../db/database';
+import { db, type StoredBundle } from '../../db/database';
+import { decompressStoredBundleData } from '../../core/compression';
 
 export default function Home() {
   const { bundles, setBundles, removeBundle, searchQuery, setSearchQuery } = useLibraryStore();
   const [loading, setLoading] = useState(true);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [statusBanner, setStatusBanner] = useState<{ type: 'error' | 'success'; text: string } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Fetch bundles on mount
-  useEffect(() => {
-    async function fetchBundles() {
-      try {
-        const storedBundles = await db.bundles.orderBy('createdAt').reverse().toArray();
-        setBundles(storedBundles as any);
-      } catch (err) {
-        console.error('Failed to load bundles:', err);
-      } finally {
-        setLoading(false);
-      }
+  const loadBundles = useCallback(async () => {
+    try {
+      const storedBundles = await db.bundles.orderBy('createdAt').reverse().toArray();
+      setBundles(storedBundles);
+    } catch (err) {
+      console.error('Failed to load bundles:', err);
+    } finally {
+      setLoading(false);
     }
-    fetchBundles();
   }, [setBundles]);
+
+  useEffect(() => {
+    loadBundles();
+
+    const handleStorageChange = (
+      changes: Record<string, chrome.storage.StorageChange>,
+      area: string
+    ) => {
+      if (area === 'local' && changes.toffee_last_sync) {
+        loadBundles();
+      }
+    };
+    chrome.storage.onChanged.addListener(handleStorageChange);
+    return () => chrome.storage.onChanged.removeListener(handleStorageChange);
+  }, [loadBundles]);
 
   const handleDelete = async (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
     try {
-      await db.bundles.delete(id);
+      const response = await chrome.runtime.sendMessage({
+        type: 'DELETE_BUNDLE',
+        payload: { bundleId: id },
+      }).catch(() => null);
+
+      if (!response?.success) {
+        await db.bundles.delete(id);
+      }
       removeBundle(id);
     } catch (err) {
       console.error('Failed to delete bundle:', err);
@@ -38,7 +58,14 @@ export default function Home() {
   const handleCopy = async (id: string, bundleData: string, e: React.MouseEvent) => {
     e.stopPropagation();
     try {
-      await navigator.clipboard.writeText(bundleData);
+      let textToCopy = bundleData;
+      try {
+        const decompressed = await decompressStoredBundleData(bundleData);
+        textToCopy = JSON.stringify(JSON.parse(decompressed), null, 2);
+      } catch {
+        // Leave as-is if bundle is encrypted without key or already plain text
+      }
+      await navigator.clipboard.writeText(textToCopy);
       setCopiedId(id);
       setTimeout(() => setCopiedId(null), 2000);
     } catch (err) {
@@ -46,13 +73,30 @@ export default function Home() {
     }
   };
 
+  const handleExport = (bundle: StoredBundle, e: React.MouseEvent) => {
+    e.stopPropagation();
+    const payload = JSON.stringify(bundle, null, 2);
+    const blob = new Blob([payload], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const safeName = (bundle.displayName || 'memory')
+      .replace(/[^a-z0-9-_]+/gi, '-')
+      .toLowerCase();
+    a.href = url;
+    a.download = `${safeName}.toffee`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
   const handleImport = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    setStatusBanner(null);
 
-    // Enforce a hard file size limit before reading (5 MB)
     if (file.size > 5 * 1024 * 1024) {
-      alert('Import failed: File exceeds the 5 MB size limit for .toffee bundles.');
+      setStatusBanner({ type: 'error', text: 'File exceeds the 5 MB size limit for .toffee bundles.' });
       if (fileInputRef.current) fileInputRef.current.value = '';
       return;
     }
@@ -65,25 +109,16 @@ export default function Home() {
         try {
           parsed = JSON.parse(text);
         } catch {
-          alert('Import failed: File is not valid JSON.');
+          setStatusBanner({ type: 'error', text: 'Import failed: File is not valid JSON.' });
           return;
         }
 
-        // ── Schema Validation ─────────────────────────────────
-        // Treat every imported .toffee file as UNTRUSTED input.
-        // Validate all fields before touching IndexedDB.
-        if (
-          typeof parsed !== 'object' ||
-          parsed === null ||
-          Array.isArray(parsed)
-        ) {
-          alert('Unsupported file format. Please import a .toffee backup.');
+        if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+          setStatusBanner({ type: 'error', text: 'Unsupported file format. Please import a .toffee backup.' });
           return;
         }
 
         const obj = parsed as Record<string, unknown>;
-
-        // Required fields and type checks
         const validationErrors: string[] = [];
 
         if (typeof obj.bundleData !== 'string') validationErrors.push('bundleData must be a string');
@@ -97,7 +132,6 @@ export default function Home() {
         if (typeof obj.createdAt !== 'string') validationErrors.push('createdAt must be a string');
         if (typeof obj.version !== 'number') validationErrors.push('version must be a number');
 
-        // Length limits to prevent oversized data
         if (typeof obj.displayName === 'string' && obj.displayName.length > 512) {
           validationErrors.push('displayName exceeds 512 character limit');
         }
@@ -112,36 +146,52 @@ export default function Home() {
         }
 
         if (validationErrors.length > 0) {
-          alert(`Import failed: Invalid bundle format.\n\n${validationErrors.join('\n')}`);
+          setStatusBanner({ type: 'error', text: `Invalid bundle format: ${validationErrors[0]}` });
           return;
         }
 
-        // Safe to import — assign a new ID to prevent ID collisions
-        const safeBundle = {
-          ...(obj as any),
-          id: crypto.randomUUID(), // Always generate a new ID for imported bundles
+        const tokenOrig = obj.tokenCountOriginal as number;
+        const tokenBundle = obj.tokenCountBundle as number;
+        const safeBundle: StoredBundle = {
+          id: crypto.randomUUID(),
+          displayName: obj.displayName as string,
+          sourcePlatform: obj.sourcePlatform as string,
+          sourceModel: obj.sourceModel as string,
+          compressionProfile: obj.compressionProfile as string,
+          tokenCountOriginal: tokenOrig,
+          tokenCountBundle: tokenBundle,
+          compressionRatio:
+            typeof obj.compressionRatio === 'number'
+              ? obj.compressionRatio
+              : tokenOrig > 0
+                ? Math.min(1, tokenBundle / tokenOrig)
+                : 0,
+          tags: obj.tags as string[],
+          bundleData: obj.bundleData as string,
           hmacSignature: typeof obj.hmacSignature === 'string' ? obj.hmacSignature : '',
+          version: obj.version as number,
+          createdAt: obj.createdAt as string,
           updatedAt: new Date().toISOString(),
         };
         await db.bundles.put(safeBundle);
-
-        // Refresh bundles
-        const storedBundles = await db.bundles.orderBy('createdAt').reverse().toArray();
-        setBundles(storedBundles as any);
+        await loadBundles();
+        setStatusBanner({ type: 'success', text: `Imported "${safeBundle.displayName}"` });
+        setTimeout(() => setStatusBanner(null), 3000);
       } catch (err) {
         console.error('Import failed', err);
-        alert('Failed to import bundle. File is corrupted or invalid.');
+        setStatusBanner({ type: 'error', text: 'Failed to import bundle. File is corrupted or invalid.' });
+      } finally {
+        if (fileInputRef.current) fileInputRef.current.value = '';
       }
-      if (fileInputRef.current) fileInputRef.current.value = '';
     };
     reader.readAsText(file);
   };
 
-  // Filter bundles based on search query
-  const filteredBundles = bundles.filter(b => 
-    b.displayName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    b.sourcePlatform.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    (b.tags && b.tags.some(t => t.toLowerCase().includes(searchQuery.toLowerCase())))
+  const filteredBundles = bundles.filter(
+    (b) =>
+      b.displayName.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      b.sourcePlatform.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      (b.tags && b.tags.some((t) => t.toLowerCase().includes(searchQuery.toLowerCase())))
   );
 
   return (
@@ -162,19 +212,44 @@ export default function Home() {
         </div>
       </div>
 
+      {/* Status Banner */}
+      {statusBanner && (
+        <div
+          className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs border ${
+            statusBanner.type === 'error'
+              ? 'bg-rose-500/10 border-rose-500/30 text-rose-300'
+              : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+          }`}
+        >
+          {statusBanner.type === 'error' ? (
+            <AlertCircle className="w-4 h-4 shrink-0" />
+          ) : (
+            <Check className="w-4 h-4 shrink-0" />
+          )}
+          <span className="flex-1 truncate">{statusBanner.text}</span>
+          <button
+            onClick={() => setStatusBanner(null)}
+            className="text-white/50 hover:text-white"
+            aria-label="Dismiss message"
+          >
+            ×
+          </button>
+        </div>
+      )}
+
       {/* Hidden File Input */}
-      <input 
-        type="file" 
-        accept=".toffee,.json" 
-        className="hidden" 
-        ref={fileInputRef} 
-        onChange={handleImport} 
+      <input
+        type="file"
+        accept=".toffee,.json"
+        className="hidden"
+        ref={fileInputRef}
+        onChange={handleImport}
       />
 
       {/* Quick Actions */}
       <div className="flex gap-3">
-        <button 
-          id="btn-new-capture" 
+        <button
+          id="btn-new-capture"
           onClick={() => window.dispatchEvent(new CustomEvent('navigate', { detail: { tab: 'capture' } }))}
           className="flex-1 relative group overflow-hidden rounded-2xl p-[1px]"
         >
@@ -184,8 +259,8 @@ export default function Home() {
             <span className="text-sm font-semibold text-white">Capture</span>
           </div>
         </button>
-        <button 
-          id="btn-import-bundle" 
+        <button
+          id="btn-import-bundle"
           onClick={() => fileInputRef.current?.click()}
           className="flex-1 glass-card flex items-center justify-center gap-2 px-4 py-3 hover:bg-white/10 transition-colors duration-300 group"
         >
@@ -221,9 +296,8 @@ export default function Home() {
                   transition={{ delay: i * 0.05, type: 'spring', stiffness: 300, damping: 25 }}
                   className="group relative"
                 >
-                  {/* Crystal Glow Effect behind card */}
                   <div className="absolute inset-0 toffee-gradient opacity-0 group-hover:opacity-20 blur-xl transition-opacity duration-500 rounded-2xl" />
-                  
+
                   <div className="relative glass-card p-4 hover:ring-[#F59E0B]/30 transition-all duration-300">
                     <div className="flex items-start justify-between">
                       <div className="flex items-start gap-3 flex-1 min-w-0">
@@ -244,11 +318,11 @@ export default function Home() {
                           </div>
                         </div>
                       </div>
-                      
+
                       {/* Hover Actions */}
-                      <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity duration-300 bg-[#0A0A0A]/90 p-1 rounded-lg backdrop-blur-md">
-                        <button 
-                          onClick={(e) => handleCopy(bundle.id, (bundle as any).bundleData, e)}
+                      <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity duration-300 bg-[#0A0A0A]/90 p-1 rounded-lg backdrop-blur-md">
+                        <button
+                          onClick={(e) => handleCopy(bundle.id, bundle.bundleData, e)}
                           className="p-1.5 rounded-md hover:bg-white/10 transition-colors"
                           title="Copy Context"
                         >
@@ -258,14 +332,21 @@ export default function Home() {
                             <Copy className="w-4 h-4 text-white/60 hover:text-white" />
                           )}
                         </button>
-                        <button 
+                        <button
+                          onClick={(e) => handleExport(bundle, e)}
+                          className="p-1.5 rounded-md hover:bg-white/10 transition-colors"
+                          title="Export .toffee"
+                        >
+                          <Download className="w-4 h-4 text-white/60 hover:text-white" />
+                        </button>
+                        <button
                           onClick={(e) => handleDelete(bundle.id, e)}
                           className="p-1.5 rounded-md hover:bg-red-500/20 transition-colors"
                           title="Delete Memory"
                         >
                           <Trash2 className="w-4 h-4 text-white/60 hover:text-red-400" />
                         </button>
-                        <button 
+                        <button
                           onClick={() => {
                             localStorage.setItem('toffee_inject_preselect', bundle.id);
                             window.dispatchEvent(new CustomEvent('navigate', { detail: { tab: 'inject' } }));
@@ -290,7 +371,7 @@ export default function Home() {
 
 function EmptyState({ searchQuery }: { searchQuery: string }) {
   return (
-    <motion.div 
+    <motion.div
       initial={{ opacity: 0, scale: 0.95 }}
       animate={{ opacity: 1, scale: 1 }}
       className="text-center py-12 px-4 relative overflow-hidden glass-card rounded-2xl"
@@ -308,10 +389,9 @@ function EmptyState({ searchQuery }: { searchQuery: string }) {
           {searchQuery ? 'No results found' : 'No memories yet'}
         </p>
         <p className="text-xs text-white/50 mt-2 leading-relaxed max-w-[200px] mx-auto">
-          {searchQuery 
+          {searchQuery
             ? `We couldn't find any memories matching "${searchQuery}".`
-            : <><strong className="text-[#F59E0B] font-medium">Capture</strong> conversations to extract your first memory crystal.</>
-          }
+            : <><strong className="text-[#F59E0B] font-medium">Capture</strong> conversations to extract your first memory crystal.</>}
         </p>
       </div>
     </motion.div>

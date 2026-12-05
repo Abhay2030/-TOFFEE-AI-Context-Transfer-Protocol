@@ -27,6 +27,7 @@ describe('ToffeeBundleSchema', () => {
       compression_ratio: 0.2,
       compression_profile: 'standard',
       version: 1,
+      user_id: 'firebase_uid_abc123',
       hmac_sha256: 'a'.repeat(64), // 64 char hex string
     };
 

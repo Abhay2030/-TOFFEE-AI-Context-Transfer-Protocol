@@ -1,9 +1,9 @@
-import { type ReactNode, useEffect } from 'react';
-import { User, Cloud, Shield, Moon, Globe, LogOut, ChevronRight, RefreshCw, CheckCircle, AlertCircle, Loader2, LogIn, Eye } from 'lucide-react';
+import { type ReactNode, useEffect, useState } from 'react';
+import { User, Cloud, Shield, Moon, Globe, LogOut, ChevronRight, RefreshCw, CheckCircle, AlertCircle, Loader2, LogIn, Eye, Lock } from 'lucide-react';
 import { useSettingsStore } from '../stores/settingsStore';
 import { useGuestStore } from '../stores/guestStore';
 import { auth } from '../../lib/firebase';
-import { signOut } from 'firebase/auth';
+import { signOut } from 'firebase/auth/web-extension';
 import { clearDemoBundles } from '../../db/demoData';
 
 export default function SettingsPage() {
@@ -14,10 +14,33 @@ export default function SettingsPage() {
   } = useSettingsStore();
   const { isGuest, exitGuestMode } = useGuestStore();
   const user = auth.currentUser;
+  const [encryptionKeyInput, setEncryptionKeyInput] = useState('');
+  const [hasEncryptionKey, setHasEncryptionKey] = useState(false);
+  const [encryptionSaved, setEncryptionSaved] = useState(false);
 
   useEffect(() => {
     loadFromStorage();
-  }, []);
+    chrome.storage.local
+      .get('toffee_encryption_password')
+      .then((res) => {
+        setHasEncryptionKey(Boolean(res.toffee_encryption_password));
+      })
+      .catch(() => {});
+  }, [loadFromStorage]);
+
+  const handleSaveEncryptionKey = async () => {
+    const trimmed = encryptionKeyInput.trim();
+    if (!trimmed) {
+      await chrome.storage.local.remove('toffee_encryption_password');
+      setHasEncryptionKey(false);
+    } else {
+      await chrome.storage.local.set({ toffee_encryption_password: trimmed });
+      setHasEncryptionKey(true);
+      setEncryptionKeyInput('');
+    }
+    setEncryptionSaved(true);
+    setTimeout(() => setEncryptionSaved(false), 2000);
+  };
 
   const handleSignOut = async () => {
     try {
@@ -214,13 +237,36 @@ export default function SettingsPage() {
         </h2>
         <div className="group relative">
           <div className="absolute inset-0 bg-[#10B981]/5 rounded-2xl blur-md opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
-          <div className="relative bg-white/[0.02] backdrop-blur-xl border border-white/10 shadow-glass rounded-2xl p-4 flex items-center gap-4">
-            <div className="w-10 h-10 rounded-xl bg-[#10B981]/10 flex items-center justify-center border border-[#10B981]/20">
-              <Shield className="w-5 h-5 text-[#10B981]" />
+          <div className="relative bg-white/[0.02] backdrop-blur-xl border border-white/10 shadow-glass rounded-2xl p-4 space-y-3">
+            <div className="flex items-center gap-4">
+              <div className="w-10 h-10 rounded-xl bg-[#10B981]/10 flex items-center justify-center border border-[#10B981]/20">
+                <Shield className="w-5 h-5 text-[#10B981]" />
+              </div>
+              <div className="flex-1">
+                <p className="text-sm font-medium text-white/90">End-to-End Encryption</p>
+                <p className="text-[11px] text-white/50 font-light">
+                  {hasEncryptionKey ? 'AES-256-GCM • Passphrase active' : 'AES-256-GCM • Optional passphrase'}
+                </p>
+              </div>
             </div>
-            <div className="flex-1">
-              <p className="text-sm font-medium text-white/90">End-to-End Encryption</p>
-              <p className="text-[11px] text-white/50 font-light">AES-256-GCM • Secured locally</p>
+            <div className="flex items-center gap-2 pt-1">
+              <div className="relative flex-1">
+                <Lock className="w-3.5 h-3.5 text-white/30 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="password"
+                  value={encryptionKeyInput}
+                  onChange={(e) => setEncryptionKeyInput(e.target.value)}
+                  placeholder={hasEncryptionKey ? 'Enter new passphrase or leave empty to clear' : 'Set optional encryption passphrase'}
+                  className="w-full bg-black/40 border border-white/10 rounded-xl pl-8 pr-3 py-1.5 text-xs text-white placeholder:text-white/30 focus:outline-none focus:border-[#10B981]/50"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={handleSaveEncryptionKey}
+                className="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-medium text-white transition-colors"
+              >
+                {encryptionSaved ? 'Saved' : hasEncryptionKey && !encryptionKeyInput ? 'Clear' : 'Save'}
+              </button>
             </div>
           </div>
         </div>
@@ -232,9 +278,9 @@ export default function SettingsPage() {
           Toffee • The Universal AI Context Transfer Platform
         </p>
         <div className="flex items-center justify-center gap-3 text-[9px] text-white/30 font-medium">
-          <a href="https://toffee.ai/privacy" target="_blank" rel="noreferrer" className="hover:text-white transition-colors">Privacy Policy</a>
+          <a href="https://toffee-ai-context-transfer-protocol-red.vercel.app/privacy" target="_blank" rel="noreferrer" className="hover:text-white transition-colors">Privacy Policy</a>
           <span>•</span>
-          <a href="https://toffee.ai/terms" target="_blank" rel="noreferrer" className="hover:text-white transition-colors">Terms of Service</a>
+          <a href="https://toffee-ai-context-transfer-protocol-red.vercel.app/terms" target="_blank" rel="noreferrer" className="hover:text-white transition-colors">Terms of Service</a>
         </div>
         <p className="text-[9px] text-white/20 tracking-wider pt-1">
           Created & Built by Abhay Sachin Donde

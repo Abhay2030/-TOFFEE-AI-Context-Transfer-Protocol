@@ -38,9 +38,10 @@ export default async function compressionModule(fastify: FastifyInstance) {
     let summaryData;
     try {
       summaryData = await compressConversationLLM(transcriptText);
-    } catch (err: any) {
-      fastify.log.error(`LLM Compression failed: ${err.message}`);
-      return reply.status(500).send({ error: 'Failed to compress conversation via AI Provider', details: err.message });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      fastify.log.error(`LLM Compression failed: ${message}`);
+      return reply.status(500).send({ error: 'Failed to compress conversation via AI Provider', details: message });
     }
 
     const summary = {
@@ -54,8 +55,10 @@ export default async function compressionModule(fastify: FastifyInstance) {
     };
 
     const bundleId = uuid();
-    const originalTokens = estimateTokens(transcriptText);
-    const bundleTokens = estimateTokens(JSON.stringify(summary));
+    const originalTokens = Math.max(1, estimateTokens(transcriptText));
+    const bundleTokens = Math.max(1, estimateTokens(JSON.stringify(summary)));
+    const compressionRatio = Math.min(1, Math.max(0, bundleTokens / originalTokens));
+    const topics = summaryData.topics.length > 0 ? summaryData.topics : ['general'];
 
     // Build bundle without HMAC first, then sign it
     const bundlePayload = {
@@ -66,12 +69,12 @@ export default async function compressionModule(fastify: FastifyInstance) {
       source_model: conversation.model,
       capture_method: 'dom_scrape' as const,
       summary,
-      topics: summaryData.topics,
+      topics,
       entities: summaryData.entities,
       snippet_count: conversation.turns.length,
       token_count_original: originalTokens,
       token_count_bundle: bundleTokens,
-      compression_ratio: bundleTokens / originalTokens,
+      compression_ratio: compressionRatio,
       compression_profile: profile,
       hmac_sha256: '', // placeholder for signing
     };

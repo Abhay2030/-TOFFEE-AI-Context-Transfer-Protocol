@@ -1,16 +1,7 @@
 import { create } from 'zustand';
+import type { StoredBundle } from '../../db/database';
 
-export interface LibraryBundle {
-  id: string;
-  displayName: string;
-  sourcePlatform: string;
-  sourceModel: string;
-  compressionProfile: string;
-  tokenCountOriginal: number;
-  tokenCountBundle: number;
-  tags: string[];
-  createdAt: string;
-}
+export type LibraryBundle = StoredBundle;
 
 interface LibraryState {
   bundles: LibraryBundle[];

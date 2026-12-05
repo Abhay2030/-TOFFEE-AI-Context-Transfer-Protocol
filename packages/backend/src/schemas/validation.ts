@@ -25,6 +25,7 @@ export const BundleListQuerySchema = z.object({
 });
 
 export const CreateBundleBodySchema = z.object({
+  id: z.string().uuid().optional(),
   display_name: z.string().max(255).optional(),
   source_platform: z.string().min(1).max(50),
   source_model: z.string().min(1).max(100),
@@ -34,6 +35,15 @@ export const CreateBundleBodySchema = z.object({
   compression_ratio: z.number().min(0).max(1),
   tags: z.array(z.string().max(50)).max(20).default([]),
   bundle_data: z.string().min(1).max(10_000_000), // Max ~10MB base64
+});
+
+export const MergeBundlesBodySchema = z.object({
+  bundleIds: z.array(z.string().uuid()).min(2, 'Provide at least two valid bundleIds to merge').max(50),
+  display_name: z.string().max(255).optional(),
+});
+
+export const UpdateTagsBodySchema = z.object({
+  tags: z.array(z.string().max(50)).max(20),
 });
 
 // ── Compression ──────────────────────────────────────────────

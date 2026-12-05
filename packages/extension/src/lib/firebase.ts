@@ -1,9 +1,9 @@
-import { initializeApp } from "firebase/app";
+import { initializeApp, getApps, getApp } from "firebase/app";
 import {
   getAuth,
   GoogleAuthProvider,
   signInWithCredential,
-} from "firebase/auth";
+} from "firebase/auth/web-extension";
 
 const firebaseConfig = {
   // These values come from Vite env vars, not hardcoded.
@@ -22,7 +22,7 @@ const firebaseConfig = {
 const GOOGLE_CLIENT_ID =
   "43583534571-9pfhr8h8akdv2f4hf91glud3df7qfgcj.apps.googleusercontent.com";
 
-const app = initializeApp(firebaseConfig);
+const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
 

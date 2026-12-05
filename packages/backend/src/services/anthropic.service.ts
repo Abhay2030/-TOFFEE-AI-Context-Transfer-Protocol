@@ -49,10 +49,10 @@ export async function compressConversationLLM(transcript: string): Promise<Compr
     await new Promise(resolve => setTimeout(resolve, 500));
 
     // Create a dynamic mock based on the actual transcript
-    const cleanTranscript = transcript.trim();
+    const cleanTranscript = transcript.trim() || 'No conversation content captured.';
 
     return {
-      topics: [],
+      topics: ['general'],
       entities: [],
       intent: {
         primaryGoal: "Resume conversation context.",

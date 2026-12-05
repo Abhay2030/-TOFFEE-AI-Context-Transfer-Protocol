@@ -19,6 +19,7 @@ export async function generateToffeeBundle(
   conversation: CapturedConversation,
   options: GenerateOptions
 ): Promise<StoredBundle> {
+  await auth.authStateReady();
   const user = auth.currentUser;
   let accessToken = null;
   if (user) {
@@ -36,42 +37,35 @@ export async function generateToffeeBundle(
   let hmacSignature: string;
 
   if (navigator.onLine && accessToken) {
-    // 1. Call Backend Compression Pipeline
-    //    The server generates a proper HMAC using a secret key.
-    //    We trust the server-returned bundle.hmac_sha256.
-    const response = await fetch(`${API_URL}/compress`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${accessToken}`,
-      },
-      body: JSON.stringify({
-        conversation: rawConversation,
-        profile: options.profile,
-      }),
-    });
+    // 1. Call Backend Compression Pipeline; fall back to local offline bundle on network/5xx failure.
+    try {
+      const response = await fetch(`${API_URL}/compress`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({
+          conversation: rawConversation,
+          profile: options.profile,
+        }),
+      });
 
-    if (!response.ok) {
-      throw new Error(`Compression API failed: ${response.statusText}`);
+      if (!response.ok) {
+        throw new Error(`Compression API failed: ${response.statusText}`);
+      }
+
+      const data = await response.json();
+      bundle = data.bundle;
+      hmacSignature = bundle.hmac_sha256;
+    } catch (apiErr) {
+      console.warn('[Toffee] Compression API unreachable, using local fallback:', apiErr);
+      ({ bundle, hmacSignature } = await createSignedOfflineBundle(rawConversation, user?.uid));
     }
-
-    const data = await response.json();
-    bundle = data.bundle;
-    // Use the server-generated HMAC — signed with the per-user derived key
-    hmacSignature = bundle.hmac_sha256;
   } else {
     // 2. Offline / No Auth Fallback (Minimal local compression)
-    //    Generate a local HMAC using a key derived from a unique install ID + user UID.
     console.warn('[Toffee] Running offline minimal compression fallback');
-    bundle = generateOfflineMinimalBundle(rawConversation);
-
-    // Derive an offline signing key from the extension install ID and user UID.
-    // This is not as secure as the server-side key, but prevents trivial forgery.
-    const installId = await getOrCreateInstallId();
-    const offlineKeyMaterial = `toffee-offline:${installId}:${user?.uid || 'anon'}`;
-    const bundleJsonForSigning = JSON.stringify(bundle);
-    hmacSignature = await generateHMAC(bundleJsonForSigning, offlineKeyMaterial);
-    bundle.hmac_sha256 = hmacSignature;
+    ({ bundle, hmacSignature } = await createSignedOfflineBundle(rawConversation, user?.uid));
   }
 
   // 3. Serialize and Compress
@@ -108,6 +102,18 @@ export async function generateToffeeBundle(
   };
 }
 
+async function createSignedOfflineBundle(
+  rawConversation: RawConversation,
+  userUid?: string
+): Promise<{ bundle: ToffeeBundle; hmacSignature: string }> {
+  const bundle = generateOfflineMinimalBundle(rawConversation);
+  const installId = await getOrCreateInstallId();
+  const offlineKeyMaterial = `toffee-offline:${installId}:${userUid || 'anon'}`;
+  const hmacSignature = await generateHMAC(JSON.stringify(bundle), offlineKeyMaterial);
+  bundle.hmac_sha256 = hmacSignature;
+  return { bundle, hmacSignature };
+}
+
 /**
  * Get or create a persistent install ID for this extension instance.
  * Used as part of the offline HMAC key derivation.
@@ -123,9 +129,13 @@ async function getOrCreateInstallId(): Promise<string> {
 }
 
 function generateOfflineMinimalBundle(conversation: RawConversation): ToffeeBundle {
-  const originalTokens = Math.ceil(conversation.turns.reduce((acc, t) => acc + t.content.length, 0) / 4);
-  const summaryText = 'Offline generated summary. ' + conversation.turns[0]?.content.substring(0, 100);
-  const bundleTokens = Math.ceil(summaryText.length / 4);
+  const originalTokens = Math.max(
+    1,
+    Math.ceil(conversation.turns.reduce((acc, t) => acc + t.content.length, 0) / 4)
+  );
+  const summaryText = 'Offline generated summary. ' + (conversation.turns[0]?.content.substring(0, 100) || '');
+  const bundleTokens = Math.max(1, Math.ceil(summaryText.length / 4));
+  const compressionRatio = Math.min(1, Math.max(0, bundleTokens / originalTokens));
 
   return {
     schema_version: '1.0.0',
@@ -147,7 +157,7 @@ function generateOfflineMinimalBundle(conversation: RawConversation): ToffeeBund
     snippet_count: conversation.turns.length,
     token_count_original: originalTokens,
     token_count_bundle: bundleTokens,
-    compression_ratio: bundleTokens / originalTokens,
+    compression_ratio: compressionRatio,
     compression_profile: 'minimal',
     version: 1,
     hmac_sha256: '0'.repeat(64), // temporary — replaced after signing

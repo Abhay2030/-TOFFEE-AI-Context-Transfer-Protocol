@@ -35,7 +35,10 @@ export default function DashboardLayout({
   const [isCheckingAuth, setIsCheckingAuth] = useState(true);
 
   useEffect(() => {
-    if (!auth) return;
+    if (!auth) {
+      router.push("/login");
+      return;
+    }
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
       if (!currentUser) {
         router.push("/login");
@@ -47,7 +50,9 @@ export default function DashboardLayout({
   }, [router]);
 
   const handleLogout = async () => {
-    await signOut(auth!);
+    if (auth) {
+      await signOut(auth);
+    }
     router.push("/login");
   };
 
