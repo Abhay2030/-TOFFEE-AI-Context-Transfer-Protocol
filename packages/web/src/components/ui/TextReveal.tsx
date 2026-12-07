@@ -46,9 +46,8 @@ export function TextReveal({ text, className, delay = 0 }: TextRevealProps) {
     <motion.div
       className={cn("flex flex-wrap", className)}
       variants={container}
-      initial="hidden"
-      whileInView="visible"
-      viewport={{ once: true, margin: "-100px" }}
+      initial={false}
+      animate="visible"
     >
       {words.map((word, index) => (
         <motion.span

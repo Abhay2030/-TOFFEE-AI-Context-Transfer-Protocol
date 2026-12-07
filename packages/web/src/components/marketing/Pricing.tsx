@@ -53,7 +53,7 @@ const PLANS = [
       "Dedicated support",
     ],
     cta: "Contact Sales",
-    href: "#",
+    href: "/contact",
     highlighted: false,
   },
 ];

@@ -176,10 +176,13 @@ export default function PrivacyPage() {
           <div>
             <h2 className="text-2xl font-bold text-white mb-4 border-b border-navy-800 pb-2">13. Third-Party Services & 14. Authentication Providers</h2>
             <p>Toffee utilizes trusted third-party providers:</p>
-            <ul className="list-disc pl-5">
-              <li><strong>Google & GitHub OAuth:</strong> For secure authentication (accessing only basic profile info like email and name).</li>
-              <li><strong>AWS:</strong> For cloud infrastructure.</li>
-              <li><strong>Stripe:</strong> For secure payment processing.</li>
+            <ul className="list-disc pl-5 space-y-2">
+              <li>
+                <strong>Google OAuth (Google API Services User Data Policy):</strong> When you choose &ldquo;Continue with Google&rdquo;, Toffee requests only basic identity scopes (<code>openid</code>, <code>email</code>, and <code>profile</code>) to authenticate your account and display your name and email in the dashboard and extension. We do not access your Gmail, Drive, Calendar, or other Google Workspace data. Google user data is used solely for authentication and account management, is never sold or shared with advertisers or third-party data brokers, and Toffee&apos;s use and transfer of information received from Google APIs adheres to the Google API Services User Data Policy, including the Limited Use requirements.
+              </li>
+              <li><strong>GitHub OAuth:</strong> Used optionally for developer sign-in (email and basic profile only).</li>
+              <li><strong>AWS:</strong> Used for encrypted cloud storage when Cloud Sync is explicitly enabled.</li>
+              <li><strong>Stripe:</strong> Used for secure subscription payment processing.</li>
             </ul>
           </div>
 

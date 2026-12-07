@@ -30,7 +30,7 @@ export default function ApiDocsPage() {
               <ul className="space-y-2">
                 <li><a href="#compress" className="text-sm text-navy-300 hover:text-toffee-400 transition-colors">POST /v1/compress</a></li>
                 <li><a href="#bundles" className="text-sm text-navy-300 hover:text-toffee-400 transition-colors">GET /v1/bundles</a></li>
-                <li><a href="#sync" className="text-sm text-navy-300 hover:text-toffee-400 transition-colors">POST /v1/sync</a></li>
+                <li><a href="#sync" className="text-sm text-navy-300 hover:text-toffee-400 transition-colors">POST /v1/auth/sync</a></li>
               </ul>
             </div>
             <div>
@@ -70,7 +70,7 @@ export default function ApiDocsPage() {
             <GlassCard className="p-6 border-navy-800 bg-navy-900/30">
               <h3 className="text-white font-bold mb-4">Base URL</h3>
               <code className="block p-4 rounded-lg bg-[#0D1117] text-toffee-300 border border-navy-800 font-mono text-sm">
-                https://api.toffee.ai/v1
+                https://toffee-backend.onrender.com/v1
               </code>
             </GlassCard>
           </section>
@@ -93,6 +93,17 @@ export default function ApiDocsPage() {
             <p className="text-navy-300 mb-4">All API requests must include your token in an <code className="bg-navy-800 px-1.5 py-0.5 rounded text-toffee-300">Authorization</code> HTTP header:</p>
             <pre className="p-4 rounded-xl bg-[#0D1117] text-sm font-mono border border-navy-800 overflow-x-auto">
 <span className="text-accent-emerald">Authorization:</span> Bearer &lt;YOUR_FIREBASE_ID_TOKEN&gt;
+            </pre>
+          </section>
+
+          {/* Client SDKs */}
+          <section id="sdks" className="scroll-mt-28 pt-8 border-t border-navy-800/50">
+            <h2 className="text-2xl font-bold text-white mb-4">Client SDKs &amp; TypeScript Types</h2>
+            <p className="text-navy-300 mb-4">
+              The official <code className="bg-navy-800 px-1.5 py-0.5 rounded text-toffee-300">@toffee/shared</code> workspace package exports Zod schemas (<code className="bg-navy-800 px-1.5 py-0.5 rounded text-toffee-300">ToffeeBundleSchema</code>), compression profiles, and TypeScript types shared by the Edge extension, web dashboard, and backend API.
+            </p>
+            <pre className="p-4 rounded-xl bg-[#0D1117] text-xs font-mono border border-navy-800 overflow-x-auto leading-relaxed">
+{`import type { ToffeeBundle, CompressionProfile } from '@toffee/shared';`}
             </pre>
           </section>
 
@@ -125,7 +136,7 @@ export default function ApiDocsPage() {
                       <span className="text-toffee-400 font-mono text-sm font-bold">profile</span>
                       <span className="text-xs text-navy-500 font-mono">enum (optional)</span>
                     </div>
-                    <p className="text-sm text-navy-300">Compression aggressiveness. Defaults to <code className="text-xs bg-navy-800 px-1 rounded">standard</code>. Allowed values: <code className="text-xs bg-navy-800 px-1 rounded">minimal</code>, <code className="text-xs bg-navy-800 px-1 rounded">standard</code>, <code className="text-xs bg-navy-800 px-1 rounded">aggressive</code>.</p>
+                    <p className="text-sm text-navy-300">Compression aggressiveness. Defaults to <code className="text-xs bg-navy-800 px-1 rounded">standard</code>. Allowed values: <code className="text-xs bg-navy-800 px-1 rounded">minimal</code>, <code className="text-xs bg-navy-800 px-1 rounded">standard</code>, <code className="text-xs bg-navy-800 px-1 rounded">full</code>.</p>
                   </div>
                 </div>
               </div>
@@ -133,7 +144,7 @@ export default function ApiDocsPage() {
               <div>
                 <h3 className="text-sm font-bold text-white uppercase tracking-wider mb-4 border-b border-navy-800 pb-2">Example Request</h3>
                 <pre className="p-4 rounded-xl bg-[#0D1117] text-xs font-mono border border-navy-800 overflow-x-auto leading-relaxed">
-<span className="text-accent-violet">curl</span> -X POST https://api.toffee.ai/v1/compress \
+<span className="text-accent-violet">curl</span> -X POST https://toffee-backend.onrender.com/v1/compress \
   -H <span className="text-accent-emerald">"Authorization: Bearer $TOKEN"</span> \
   -H <span className="text-accent-emerald">"Content-Type: application/json"</span> \
   -d <span className="text-toffee-300">'{`{
@@ -152,6 +163,30 @@ export default function ApiDocsPage() {
                 </pre>
               </div>
             </div>
+          </section>
+
+          {/* Bundles Endpoint */}
+          <section id="bundles" className="scroll-mt-28 pt-8 border-t border-navy-800/50">
+            <h2 className="text-2xl font-bold text-white mb-6">List &amp; Sync Bundles</h2>
+            <div className="flex items-center gap-3 mb-4">
+              <span className="px-2 py-1 rounded bg-blue-500/20 text-blue-400 text-xs font-bold font-mono">GET</span>
+              <code className="text-navy-200 font-mono">/v1/bundles</code>
+            </div>
+            <p className="text-navy-300 mb-4">
+              Returns paginated context bundle metadata for the authenticated user, with optional <code className="bg-navy-800 px-1 rounded text-toffee-300">platform</code>, <code className="bg-navy-800 px-1 rounded text-toffee-300">search</code>, <code className="bg-navy-800 px-1 rounded text-toffee-300">page</code>, and <code className="bg-navy-800 px-1 rounded text-toffee-300">pageSize</code> query parameters. Use <code className="bg-navy-800 px-1 rounded text-toffee-300">POST /v1/bundles</code> to upload compressed bundles and <code className="bg-navy-800 px-1 rounded text-toffee-300">GET /v1/bundles/:id</code> to retrieve full bundle content.
+            </p>
+          </section>
+
+          {/* Auth Sync Endpoint */}
+          <section id="sync" className="scroll-mt-28 pt-8 border-t border-navy-800/50">
+            <h2 className="text-2xl font-bold text-white mb-6">Account Sync</h2>
+            <div className="flex items-center gap-3 mb-4">
+              <span className="px-2 py-1 rounded bg-green-500/20 text-green-400 text-xs font-bold font-mono">POST</span>
+              <code className="text-navy-200 font-mono">/v1/auth/sync</code>
+            </div>
+            <p className="text-navy-300">
+              Ensures the authenticated Firebase user record exists and is up to date in PostgreSQL before performing cloud bundle operations.
+            </p>
           </section>
 
           {/* Rate Limits */}
@@ -210,6 +245,14 @@ export default function ApiDocsPage() {
                 </div>
               ))}
             </div>
+          </section>
+
+          {/* Pagination */}
+          <section id="pagination" className="scroll-mt-28 pt-8 border-t border-navy-800/50">
+            <h2 className="text-2xl font-bold text-white mb-4">Pagination</h2>
+            <p className="text-navy-300 mb-4">
+              List endpoints such as <code className="bg-navy-800 px-1.5 py-0.5 rounded text-toffee-300">GET /v1/bundles</code> accept <code className="bg-navy-800 px-1.5 py-0.5 rounded text-toffee-300">page</code> (default <code className="bg-navy-800 px-1 rounded">1</code>) and <code className="bg-navy-800 px-1.5 py-0.5 rounded text-toffee-300">pageSize</code> (default <code className="bg-navy-800 px-1 rounded">20</code>, max <code className="bg-navy-800 px-1 rounded">100</code>) query parameters and return <code className="bg-navy-800 px-1.5 py-0.5 rounded text-toffee-300">{`{ bundles, total, page, pageSize }`}</code>.
+            </p>
           </section>
 
         </div>

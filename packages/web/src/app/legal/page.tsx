@@ -1,6 +1,6 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
+import React from "react";
 import Link from "next/link";
-import { ArrowRight, Shield, Scale, FileText, CheckCircle2, Lock, FileSignature, BookOpen, AlertTriangle, Building2, Globe } from "lucide-react";
+import { ArrowRight, Shield, Scale, FileText, CheckCircle2, Lock, FileSignature, AlertTriangle, Building2, Globe, Sparkles, Code } from "lucide-react";
 import { PageTransition } from "@/components/ui/PageTransition";
 import { GlassCard } from "@/components/ui/GlassCard";
 
@@ -11,7 +11,7 @@ const SECTIONS = [
   { id: "acceptable-use", icon: AlertTriangle, title: "Acceptable Use Policy", desc: "Rules for responsible platform usage and prohibited activities." },
   { id: "dmca", icon: Scale, title: "DMCA Policy", desc: "Procedures for reporting copyright infringement and counter-notifications." },
   { id: "api-terms", icon: Code, title: "API Terms", desc: "Requirements, rate limits, and security obligations for developers." },
-  { id: "open-source", icon: Github, title: "Open Source Licenses", desc: "Attributions, guidelines, and third-party library acknowledgments." },
+  { id: "open-source", icon: Code, title: "Open Source Licenses", desc: "Attributions, guidelines, and third-party library acknowledgments." },
   { id: "enterprise", icon: Building2, title: "Enterprise Agreements", desc: "MSAs, SLAs, DPAs, and NDAs for our enterprise clients." },
   { id: "export", icon: Globe, title: "Export Compliance", desc: "Information regarding international trade requirements and sanctions." }
 ];
@@ -110,8 +110,10 @@ export default function LegalPage() {
         
         {/* Intellectual Property */}
         <div id="ip" className="scroll-mt-32">
+          <span id="copyright" className="block -mt-24 pt-24" />
+          <span id="trademark" className="block -mt-24 pt-24" />
           <h2 className="text-3xl font-bold text-white mb-6 flex items-center gap-3">
-            <Sparkles className="w-8 h-8 text-toffee-500" /> Intellectual Property & Copyright
+            <Sparkles className="w-8 h-8 text-toffee-500" /> Intellectual Property &amp; Copyright
           </h2>
           <div className="prose prose-invert prose-navy max-w-none">
             <p>
@@ -149,6 +151,11 @@ export default function LegalPage() {
 
         {/* Compliance & Security */}
         <div id="compliance" className="scroll-mt-32">
+          <span id="dmca" className="block -mt-24 pt-24" />
+          <span id="api-terms" className="block -mt-24 pt-24" />
+          <span id="open-source" className="block -mt-24 pt-24" />
+          <span id="enterprise" className="block -mt-24 pt-24" />
+          <span id="export" className="block -mt-24 pt-24" />
           <h2 className="text-3xl font-bold text-white mb-6 flex items-center gap-3">
             <Shield className="w-8 h-8 text-accent-emerald" /> Regulatory & Security Compliance
           </h2>
@@ -172,6 +179,9 @@ export default function LegalPage() {
                 <span className="text-sm text-navy-400">Adherence to WCAG 2.2 AA standards.</span>
               </li>
             </ul>
+            <p className="text-sm text-navy-400 mt-6">
+              For DMCA takedown requests, API terms, open-source license attributions, enterprise agreements, or export compliance questions, please contact <a href="mailto:abhaydonde2007@gmail.com" className="text-toffee-400 hover:underline">abhaydonde2007@gmail.com</a> or review our <Link href="/api-docs" className="text-toffee-400 hover:underline">API Reference</Link>.
+            </p>
           </div>
         </div>
 
@@ -228,13 +238,13 @@ export default function LegalPage() {
           Toffee is committed to building secure, transparent, and legally compliant technology that empowers users and organizations to own, protect, and transfer their AI knowledge with confidence.
         </p>
         <div className="flex flex-wrap justify-center gap-4">
-          <button className="btn-primary py-4 px-8 text-sm">Explore Privacy Center</button>
-          <button className="btn-secondary py-4 px-8 text-sm">Review Security Docs</button>
+          <Link href="/privacy" className="btn-primary py-4 px-8 text-sm">Explore Privacy Center</Link>
+          <Link href="/api-docs" className="btn-secondary py-4 px-8 text-sm">Review API Docs</Link>
         </div>
         
         {/* Creator Note */}
         <div className="mt-16 text-center">
-          <p className="text-xs font-medium text-navy-500 tracking-widest uppercase">Designed & Developed by Abhay Sachin Donde</p>
+          <p className="text-xs font-medium text-navy-500 tracking-widest uppercase">Designed &amp; Developed by Abhay Sachin Donde</p>
         </div>
       </section>
 
@@ -242,8 +252,3 @@ export default function LegalPage() {
     </PageTransition>
   );
 }
-
-// Helper Icons
-function Sparkles(props: any) { return <svg {...props} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/></svg> }
-function Code(props: any) { return <svg {...props} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg> }
-function Github(props: any) { return <svg {...props} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4"/><path d="M9 18c-4.51 2-5-2-7-2"/></svg> }

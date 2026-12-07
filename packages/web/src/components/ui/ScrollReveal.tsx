@@ -1,7 +1,7 @@
 "use client";
 
-import { useRef, ReactNode } from "react";
-import { motion, useInView } from "framer-motion";
+import { ReactNode } from "react";
+import { motion } from "framer-motion";
 
 interface ScrollRevealProps {
   children: ReactNode;
@@ -16,29 +16,18 @@ export function ScrollReveal({
   direction = "up",
   className = "",
 }: ScrollRevealProps) {
-  const ref = useRef(null);
-  const isInView = useInView(ref, { once: true, margin: "-10% 0px" });
-
-  const getDirection = () => {
-    switch (direction) {
-      case "up": return { y: 40, x: 0 };
-      case "down": return { y: -40, x: 0 };
-      case "left": return { x: 40, y: 0 };
-      case "right": return { x: -40, y: 0 };
-      default: return { y: 40, x: 0 };
-    }
-  };
-
   return (
     <motion.div
-      ref={ref}
-      initial={{ opacity: 0, ...getDirection() }}
-      animate={isInView ? { opacity: 1, x: 0, y: 0 } : {}}
+      initial={false}
+      whileInView={{ opacity: 1, x: 0, y: 0 }}
+      viewport={{ once: true, amount: 0.1 }}
       transition={{
-        duration: 0.8,
+        duration: 0.5,
         delay,
-        ease: [0.16, 1, 0.3, 1], // Custom sleek easing
+        ease: [0.16, 1, 0.3, 1],
       }}
+      data-reveal-direction={direction}
+      style={{ willChange: "transform, opacity" }}
       className={className}
     >
       {children}

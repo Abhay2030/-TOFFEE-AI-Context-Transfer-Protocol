@@ -2,6 +2,7 @@ import { Metadata } from 'next';
 import { Shield, Eye, Settings, CheckCircle2, Globe, FileText, Settings2, Smartphone, Key, Lock } from "lucide-react";
 import { PageTransition } from "@/components/ui/PageTransition";
 import { GlassCard } from "@/components/ui/GlassCard";
+import { CookiePreferencesButton } from "@/components/ui/CookiePreferencesButton";
 
 export const metadata: Metadata = {
   title: 'Cookie Policy | Toffee AI',
@@ -39,7 +40,7 @@ export default function CookiePolicyPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-4">
-            <button className="btn-primary py-3 px-6 text-sm">Manage Cookie Preferences</button>
+            <CookiePreferencesButton />
             <a href="/privacy" className="btn-secondary py-3 px-6 text-sm">Privacy Center</a>
           </div>
         </div>
@@ -155,7 +156,7 @@ export default function CookiePolicyPage() {
               We may update this policy as our platform evolves. Material changes will be communicated via the dashboard or email.
             </p>
             <p>
-              For questions regarding your cookie preferences, privacy requests, or technical support, contact our Data Protection Officer at: <a href="mailto:privacy@toffee.ai" className="text-accent-emerald font-bold hover:underline">privacy@toffee.ai</a>.
+              For questions regarding your cookie preferences, privacy requests, or technical support, contact our Data Protection Officer at: <a href="mailto:abhaydonde2007@gmail.com" className="text-accent-emerald font-bold hover:underline">abhaydonde2007@gmail.com</a>.
             </p>
           </div>
 
@@ -169,7 +170,7 @@ export default function CookiePolicyPage() {
             Toffee is committed to using cookies responsibly, limiting data collection to what is necessary for security and functionality, and giving every user meaningful control over their privacy preferences.
           </p>
           <div className="flex flex-wrap justify-center gap-4 mt-8 relative z-10">
-            <button className="btn-primary py-3 px-6 text-sm">Manage Cookie Preferences</button>
+            <CookiePreferencesButton />
             <a href="/privacy" className="btn-secondary py-3 px-6 text-sm">View Privacy Policy</a>
           </div>
           <div className="mt-8 text-center relative z-10">

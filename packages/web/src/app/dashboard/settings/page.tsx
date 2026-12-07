@@ -1,10 +1,11 @@
 "use client";
 
-import { User, Shield, Moon, Globe, Bell, CreditCard, Trash2, LogOut, Loader2, Check } from "lucide-react";
+import { User, Shield, Moon, Globe, Bell, CreditCard, Trash2, LogOut, Loader2, Check, AlertTriangle } from "lucide-react";
 import { useState, useEffect } from "react";
 import { useTheme } from "next-themes";
 import { auth } from "@/utils/firebase/firebase";
-import { onAuthStateChanged, updateProfile, signOut, User as FirebaseUser } from "firebase/auth";
+import { onAuthStateChanged, updateProfile, signOut, deleteUser, User as FirebaseUser } from "firebase/auth";
+import { getBundles, deleteBundle } from "@/lib/api";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
@@ -22,6 +23,26 @@ export default function SettingsPage() {
 
   // Preferences
   const [notifications, setNotifications] = useState(true);
+  const [language, setLanguage] = useState("English");
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [profileError, setProfileError] = useState<string | null>(null);
+
+  useEffect(() => {
+    try {
+      const savedNotif = localStorage.getItem("toffee_notifications");
+      const savedLang = localStorage.getItem("toffee_language");
+      if (savedNotif !== null) {
+        setTimeout(() => setNotifications(savedNotif === "true"), 0);
+      }
+      if (savedLang) {
+        setTimeout(() => setLanguage(savedLang), 0);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
 
   useEffect(() => {
     if (!auth) {
@@ -43,14 +64,57 @@ export default function SettingsPage() {
 
     setIsSaving(true);
     setSaveSuccess(false);
+    setProfileError(null);
     try {
       await updateProfile(user, { displayName });
       setSaveSuccess(true);
       setTimeout(() => setSaveSuccess(false), 3000);
     } catch (error) {
-      console.error("Error updating profile:", error);
+      setProfileError(error instanceof Error ? error.message : "Failed to update profile");
     } finally {
       setIsSaving(false);
+    }
+  };
+
+  const handleToggleNotifications = () => {
+    const next = !notifications;
+    setNotifications(next);
+    try {
+      localStorage.setItem("toffee_notifications", String(next));
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  const handleLanguageChange = (nextLang: string) => {
+    setLanguage(nextLang);
+    try {
+      localStorage.setItem("toffee_language", nextLang);
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  const handleDeleteAccount = async () => {
+    if (!user) return;
+    setIsDeleting(true);
+    setDeleteError(null);
+    try {
+      const firstPage = await getBundles({ page: 1, pageSize: 100 }).catch(() => null);
+      if (firstPage?.bundles?.length) {
+        await Promise.allSettled(firstPage.bundles.map((b) => deleteBundle(b.id)));
+      }
+      await deleteUser(user);
+      router.push("/");
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : "Failed to delete account";
+      if (msg.includes("requires-recent-login")) {
+        setDeleteError("For security, please sign out and sign back in before deleting your account.");
+      } else {
+        setDeleteError(msg);
+      }
+    } finally {
+      setIsDeleting(false);
     }
   };
 
@@ -127,6 +191,9 @@ export default function SettingsPage() {
             </div>
           </div>
           
+          {profileError && (
+            <p className="text-xs text-accent-rose">{profileError}</p>
+          )}
           <div className="flex justify-end pt-2">
             <button 
               type="submit" 
@@ -177,20 +244,25 @@ export default function SettingsPage() {
             label="Email Notifications"
             description="Receive updates about your account and usage limits"
             enabled={notifications}
-            onToggle={() => setNotifications(!notifications)}
+            onToggle={handleToggleNotifications}
           />
           <div className="flex items-center justify-between py-4">
             <div className="flex items-center gap-3">
               <Globe className="w-4 h-4 text-accent-teal" />
               <div>
                 <p className="text-sm font-medium text-navy-200">Language</p>
-                <p className="text-xs text-navy-500">Interface language</p>
+                <p className="text-xs text-navy-500">Preferred locale (currently English UI)</p>
               </div>
             </div>
-            <select className="text-sm bg-navy-900 border border-navy-700 rounded-lg px-3 py-2 text-navy-300 focus:outline-none focus:border-toffee-500/50 transition-colors cursor-pointer">
-              <option>English</option>
-              <option>Español</option>
-              <option>Français</option>
+            <select
+              value={language}
+              onChange={(e) => handleLanguageChange(e.target.value)}
+              aria-label="Language"
+              className="text-sm bg-navy-900 border border-navy-700 rounded-lg px-3 py-2 text-navy-300 focus:outline-none focus:border-toffee-500/50 transition-colors cursor-pointer"
+            >
+              <option value="English">English</option>
+              <option value="Español">Español</option>
+              <option value="Français">Français</option>
             </select>
           </div>
         </div>
@@ -214,10 +286,45 @@ export default function SettingsPage() {
           <p className="text-xs text-navy-400 mb-5 leading-relaxed">
             Permanently delete your account and wipe all your saved context bundles. This cannot be undone.
           </p>
-          <button className="flex items-center gap-2 px-4 py-2 rounded-xl bg-accent-rose/10 hover:bg-accent-rose/20 text-sm font-medium text-accent-rose transition-colors w-full justify-center">
-            <Trash2 className="w-4 h-4" />
-            Delete Account
-          </button>
+          {deleteError && (
+            <div className="mb-4 p-3 rounded-lg bg-accent-rose/10 border border-accent-rose/20 text-xs text-accent-rose flex items-start gap-2">
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>{deleteError}</span>
+            </div>
+          )}
+          {confirmDelete ? (
+            <div className="space-y-3">
+              <p className="text-xs font-medium text-white">Are you sure? All saved bundles and your account will be permanently erased.</p>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  disabled={isDeleting}
+                  onClick={handleDeleteAccount}
+                  className="flex-1 flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-accent-rose hover:bg-red-600 disabled:opacity-50 text-xs font-semibold text-white transition-colors"
+                >
+                  {isDeleting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
+                  Confirm Delete
+                </button>
+                <button
+                  type="button"
+                  disabled={isDeleting}
+                  onClick={() => { setConfirmDelete(false); setDeleteError(null); }}
+                  className="px-4 py-2 rounded-xl bg-navy-800 hover:bg-navy-700 text-xs font-medium text-navy-200 transition-colors"
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setConfirmDelete(true)}
+              className="flex items-center gap-2 px-4 py-2 rounded-xl bg-accent-rose/10 hover:bg-accent-rose/20 text-sm font-medium text-accent-rose transition-colors w-full justify-center"
+            >
+              <Trash2 className="w-4 h-4" />
+              Delete Account
+            </button>
+          )}
         </div>
       </div>
     </div>
