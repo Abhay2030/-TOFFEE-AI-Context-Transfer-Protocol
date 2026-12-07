@@ -5,7 +5,8 @@ services:
     env: node
     plan: free
     buildCommand: npm install --include=dev && npx turbo run build --filter=@toffee/backend
-    startCommand: npm run db:migrate && npm run start --workspace=@toffee/backend
+    startCommand: npm run db:migrate && node packages/backend/dist/server.js
+    healthCheckPath: /health
     envVars:
       - key: NODE_ENV
         value: production

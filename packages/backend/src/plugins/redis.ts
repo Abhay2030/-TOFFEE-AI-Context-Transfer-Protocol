@@ -25,6 +25,8 @@ async function redisPlugin(fastify: FastifyInstance) {
   }
 
   const redis = new Redis(env.REDIS_URL, {
+    ...(env.REDIS_URL.startsWith('rediss://') ? { tls: { rejectUnauthorized: false } } : {}),
+    connectTimeout: 5_000,
     maxRetriesPerRequest: 3,
     retryStrategy: (times) => Math.min(times * 200, 2000),
   });

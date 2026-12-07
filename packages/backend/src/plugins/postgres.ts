@@ -9,12 +9,33 @@ declare module 'fastify' {
   }
 }
 
+function getSslConfig(databaseUrl: string): pg.PoolConfig['ssl'] {
+  if (
+    databaseUrl.includes('sslmode=disable') ||
+    databaseUrl.includes('localhost') ||
+    databaseUrl.includes('127.0.0.1')
+  ) {
+    return undefined;
+  }
+
+  const requiresSsl =
+    databaseUrl.includes('sslmode=require') ||
+    databaseUrl.includes('ssl=true') ||
+    databaseUrl.includes('.render.com') ||
+    databaseUrl.includes('.neon.tech') ||
+    databaseUrl.includes('.supabase.co') ||
+    databaseUrl.includes('.amazonaws.com');
+
+  return requiresSsl ? { rejectUnauthorized: false } : undefined;
+}
+
 async function postgresPlugin(fastify: FastifyInstance) {
   const pool = new pg.Pool({
     connectionString: env.DATABASE_URL,
+    ssl: getSslConfig(env.DATABASE_URL),
     max: 20,
     idleTimeoutMillis: 30_000,
-    connectionTimeoutMillis: 5_000,
+    connectionTimeoutMillis: 10_000,
   });
 
   // Test connection

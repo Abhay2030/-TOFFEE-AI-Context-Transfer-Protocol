@@ -49,7 +49,9 @@ const app = Fastify({
 });
 
 async function bootstrap() {
-  // ── Security Plugins ──────────────────────────────────────
+  try {
+    app.log.info('Bootstrapping Toffee API...');
+    // ── Security Plugins ──────────────────────────────────────
   await app.register(helmet, {
     contentSecurityPolicy: {
       directives: {
@@ -186,15 +188,23 @@ async function bootstrap() {
     });
   });
 
-  // ── Start Server ───────────────────────────────────────────
-  try {
+    // ── Start Server ───────────────────────────────────────────
     await app.listen({ port: env.PORT, host: '0.0.0.0' });
-    app.log.info(`🚀 Toffee API running on http://localhost:${env.PORT}`);
-    app.log.info(`📚 API Docs: http://localhost:${env.PORT}/docs`);
+    app.log.info(`🚀 Toffee API running on http://0.0.0.0:${env.PORT}`);
+    app.log.info(`📚 API Docs: http://0.0.0.0:${env.PORT}/docs`);
   } catch (err) {
-    app.log.fatal(err);
+    app.log.fatal(err, 'Failed to start Toffee API');
+    console.error('❌ Fatal startup error:', err);
     process.exit(1);
   }
+}
+
+for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+  process.on(signal, async () => {
+    app.log.info(`Received ${signal}, shutting down gracefully...`);
+    await app.close();
+    process.exit(0);
+  });
 }
 
 bootstrap();
